@@ -4,6 +4,8 @@ import { carsWords, driveCopiesWords, driveWords, printWords, statusLines } from
 describe('the Grand Prix print and Drive words', () => {
   it('Printed ✓ / not set up / failed, and Saved to Drive ✓', () => {
     expect(printWords({ print: 'sent' }, true)).toBe('Printed ✓');
+    expect(printWords({ print: 'sent', short: 1 }, true)).toBe('Printed, but 1 race sheet is missing. Print it below.');
+    expect(printWords({ print: 'sent', short: 2 }, true)).toBe('Printed, but 2 race sheets are missing. Print them below.');
     expect(printWords({ print: 'failed' }, true)).toBe('Print failed');
     expect(printWords({ print: 'skipped' }, true)).toBe('Print: not set up');
     expect(printWords(undefined, false)).toBe('Print: not set up');

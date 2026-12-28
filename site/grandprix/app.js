@@ -650,7 +650,10 @@ async function submit(e) {
     // Drive sheet for a new sign-up, the names again for a change. Not waited for.
     const job = { call: gpCall(API, secrets.token), id: secrets.id, racers: c.record.racers, cars: res.body.cars || [], email };
     if (before) gpUpdateJob({ ...job, prev: editCars }).catch(() => {});
-    else loadSheetKit().then((kit) => gpPrintJob({ ...job, season, kit, household: match ? match.household : '' })).catch(() => {});
+    else {
+      const picks = rows.map((r) => r.sib?.pick);
+      loadSheetKit().then((kit) => gpPrintJob({ ...job, picks, season, kit, household: match ? match.household : '' })).catch(() => {});
+    }
     finish(answer, secrets, c.record, Boolean(edit), onFile);
   } finally {
     busy = false;

@@ -2663,17 +2663,26 @@ of its own and cannot put files in a personal Gmail Drive.
 - Racers picked from the family on file (masks in the browser): `send` takes the lookup's `household` token and `sibs: [{pick,
   i}]`; the Worker opens the household (gplookup.js `unwrapHousehold`; same season, not expired, each pick in it, `i` one of THIS
   sign-up's cars) and seals `{racers: [{i, first, last, league, pays, car}], emails}` (the on-file addresses) WITH THE JOB'S KEY as
-  the job's `extra`, deleted with the job. The job adds their sheets to the stack, saves them, and posts them to `/mail`; the
-  Worker mails them (Microsoft Graph, clubmail.js; subject "Race sheets for the rest of your family", the racers and car numbers
+  the job's `extra`, deleted with the job. The page's picks come from its own rows (`gpPrintJob({picks})`): the record's `sib` is
+  the SEALED name and holds no pick (until 2026-12-28 the page looked for it there, so tapped children got no sheet, copy or row).
+  At most 16 picks. The job adds their sheets to the stack and saves them. Since 2026-12-27 (owner: the church prints the sheets and
+  hands them out) the job no longer calls `/mail`, the route by which the Worker mailed them (Microsoft Graph, clubmail.js; subject "Race sheets for the rest of your family", the racers and car numbers
   listed, `saveToSentItems: false`) ONLY to the on-file addresses in `extra`: an address in the request is ignored. Once (marked
   before Graph). Chosen over Graph secrets in GitHub: the addresses never leave the Worker, the mail app's secret stays in one place.
+- `done` carries `sheets` (race sheets in the stack); fewer than the cars = `status.short`, said on the leaders' card.
+- `repair()` (GET /v1/grandprix, once per sign-up printed before 2026-12-28, marked in `gpjobs:state.checked` before the dispatch):
+  exactly one tapped child (the names kept sealed for the reminders) = a `missing` job; the job gives them the sign-up's one car with
+  no row, prints that one sheet, saves the copy and the row. More than one = `short` only.
+- Every Grand Prix email is blind-copied to awana@kvbchurch.org (owner 2026-12-27): `worker/src/gpbcc.js withBcc` on every Graph
+  message (confirmations, reminders, "This wasn't me"), `gp-jobs.mjs GP_BCC` on the print emails (not a dry run). The copy holds
+  the family's private link and names; a sent copy is still not kept (`saveToSentItems: false`).
 - A change: `gpUpdateJob` (no PDF, no print): `{racers: [{i, prev, first, last} | {i, prev, sib: true}], email}`; the rows go to
   "Changed" (a racer whose league, name or number changed gets a new PDF), a racer gone "Removed", struck through. A cancel: the
   cancel route's one-line hook (`grandprix.js` `jobs.cancelled`) sends a job with the car numbers only; the rows go "Cancelled",
   struck through. A row is never deleted.
 - Limits: ONE print per sign-up EVER (`gpjobs:state.printed`, marked BEFORE the dispatch; a failed dispatch is not tried again:
   the leaders print from the card; a send claims its sign-up in memory first, a second send of it meanwhile = 409 `busy`, and the
-  state is held in memory so its check and mark are one synchronous step, IP-20261216-04); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 6,
+  state is held in memory so its check and mark are one synchronous step, IP-20261216-04); 2-41 pages (`GP_STACK_PAGES_MAX`, the job checks the real count); `GP_PRINTS_PER_NET_DAY` 20,
   `GP_PRINTS_PER_DAY` 40, `GP_LEADER_PRINTS_PER_DAY` 10 (41 pages), `GP_UPDATES_PER_SIGNUP_DAY` 6; copies 1; uploads deleted after
   `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
   says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);

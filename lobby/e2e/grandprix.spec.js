@@ -98,7 +98,12 @@ async function serve(page, w) {
       else {
         const m = /^\/v1\/grandprix\/signups\/([^/]+)$/.exec(api);
         const mm = /^\/v1\/grandprix\/signups\/([^/]+)\/mail$/.exec(api);
-        if (api.startsWith('/v1/grandprix/jobs')) { w.jobs = [...(w.jobs || []), `${req.method()} ${api}`]; res = Response.json({ error: 'not here' }, { status: 404 }); }
+        if (api.startsWith('/v1/grandprix/jobs')) {
+          // The print job's three calls, only written down (nothing prints): the start, the pieces, the send.
+          w.jobs = [...(w.jobs || []), `${req.method()} ${api}`];
+          if (api === '/v1/grandprix/jobs') { w.jobStart = body; res = Response.json({ ok: true, id: 'j'.repeat(16), upload: 'u'.repeat(22), parts: Math.ceil(body.chars / (96 * 1024)) }); }
+          else { if (api.endsWith('/send')) w.jobSend = body; res = Response.json({ ok: true }); }
+        }
         else if (mm && req.method() === 'POST') { w.mailed = [...(w.mailed || []), body]; res = await w.g.mailAfter(mm[1], tok, body, ip); }
         else if (m && req.method() === 'GET') res = await w.g.read(m[1], tok, ip);
         else if (m && req.method() === 'PUT') res = await w.g.change(m[1], tok, body, ip);
@@ -559,6 +564,12 @@ for (const [phone, device] of Object.entries(PHONES)) {
       expect(w.sent.at(-1).message.attachments.filter((a) => a.contentType === 'application/pdf').map((a) => a.name)).toEqual(['001 Stonebridge, Maddie.pdf']);
       await expect(page.locator('#done-sheets .note')).toHaveText(['O···r Stonebridge: race sheet coming by email to dad···@··· and mad···@gmail.com.', 'J··· Stonebridge: race sheet coming by email to dad···@··· and mad···@gmail.com.']);
       expect(w.confirmed.picks).toHaveLength(2);
+      // The stack for the church's printer: the cover and a sheet for all three, the two tapped ones by their picks
+      // (owner 2026-12-27: "It looks like only one of their sheets generated and printed?").
+      await expect.poll(() => w.jobSend, { timeout: 15000 }).toBeTruthy();
+      expect(w.jobStart.pages).toBe(4);
+      expect(w.jobSend.sibs).toEqual(w.confirmed.picks.map((pick, n) => ({ pick, i: n + 1 })));
+      expect(w.jobSend.household).toBe(w.confirmed.household);
       expect(w.confirmed.skip).toBeUndefined();
       const mailTo = w.sent.at(-1).message.toRecipients.map((r) => r.emailAddress.address).sort();
       expect(mailTo).toEqual(['dad.stone@example-work.org', 'madstone@gmail.com']);

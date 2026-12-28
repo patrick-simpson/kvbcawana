@@ -44,6 +44,7 @@
 // definite refusal is tried again GP_REMINDER_RETRY_MS later, at most GP_REMINDER_TRIES times. A
 // reminder sent or given up is `done` for that part and never owed again, whatever edits follow.
 
+import { withBcc } from './gpbcc.js';
 import { fail, json } from './http.js';
 import { randomBytes } from './crypto.js';
 import { base64ToBytes, bytesToBase64, pad, unpad } from '../../shared/cloud-crypto.js';
@@ -557,7 +558,7 @@ export class GpReminder {
     try {
       return await cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
         saveToSentItems: false,   // no parent's address or child's name is left in the shared mailbox
-        message: { subject: m.subject, body: { contentType: 'html', content: m.html }, toRecipients: to.map((address) => ({ emailAddress: { address } })) },
+        message: withBcc({ subject: m.subject, body: { contentType: 'html', content: m.html }, toRecipients: to.map((address) => ({ emailAddress: { address } })) }),
       });
     } catch { return { ok: false, status: 0 }; }
   }

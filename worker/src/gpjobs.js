@@ -29,6 +29,7 @@
 //   gpjob:j:<id>      {id, upload, kind, signup, parts, chars, next, pages, at, sent?, entry, extra?, mailed?}
 //   gpjob:p:<id>:<n>  one piece of the browser's ciphertext (base64)
 
+import { withBcc } from './gpbcc.js';
 import { fail, json } from './http.js';
 import { netOf } from './netof.js';
 import { randomBytes, safeEqual, toBase64Url } from './crypto.js';
@@ -39,14 +40,17 @@ import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX } from '../../shared/gpStack.js
 
 export const GP_JOBS_WORKFLOW = 'grandprix-jobs.yml';
 export const GP_JOB_PART_CHARS = 96 * 1024;
+/** The racers tapped from the family on file in one sign-up: 8 brothers and sisters and their parents. */
+const GP_FAMILY_PICKS_MAX = 16;
 /** The sealed upload's size in base64 characters: a stack (a family's or a leader's) / an update's names.
  * 41 one-racer sheets are about 2 MB of PDF (about 2.8 M base64 characters); 8 M leaves room. */
 export const GP_JOB_MAX_CHARS = 8 * 1024 * 1024;
 export const GP_UPDATE_MAX_CHARS = 16 * 1024;
 /** An upload not sent (or a sent job never collected) is deleted after this. */
 export const GP_JOB_TTL_MS = 60 * 60 * 1000;
-/** Prints from one network in a day, and from everywhere (paper and the free Actions minutes). */
-export const GP_PRINTS_PER_NET_DAY = 6;
+/** Prints from one network in a day (as many as it may sign up, GP_CREATES_PER_NET_DAY: families at the
+ * church share one network, and a volunteer signs up several), and from everywhere (paper and the free Actions minutes). */
+export const GP_PRINTS_PER_NET_DAY = 20;
 export const GP_PRINTS_PER_DAY = 40;
 /** Leaders' prints in a day. */
 export const GP_LEADER_PRINTS_PER_DAY = 10;
@@ -150,6 +154,8 @@ export class GpJobs {
     this.st = null;
     /** @type {Set<string>} sign-ups whose print is being sent right now (memory) */
     this.sending = new Set();
+    /** repair() has looked at every sign-up since this Worker started (memory) */
+    this.repaired = false;
   }
 
   configured() { return Boolean(this.prints()?.configured()); }
@@ -163,7 +169,7 @@ export class GpJobs {
     if (!this.st) {
       const s = (await this.storage.get('gpjobs:state')) || {};
       const day0 = new Date(this.now()).toISOString().slice(0, 10);
-      this.st ||= { printed: s.printed || {}, status: s.status || {}, updates: s.updates || {}, day: s.day || day0, prints: s.prints || 0, leader: s.leader || 0, leaderLast: s.leaderLast || null, purge: s.purge || {}, purges: s.purges || 0 };
+      this.st ||= { printed: s.printed || {}, status: s.status || {}, updates: s.updates || {}, day: s.day || day0, prints: s.prints || 0, leader: s.leader || 0, leaderLast: s.leaderLast || null, purge: s.purge || {}, purges: s.purges || 0, checked: s.checked || {} };
     }
     const st = this.st;
     const day = new Date(this.now()).toISOString().slice(0, 10);
@@ -282,7 +288,7 @@ export class GpJobs {
    * the token and point at one of this sign-up's racers. @param {any} b @param {any} entry @param {any} season @param {string} [signup]
    */
   async family(b, entry, season, signup = '') {
-    const sibs = Array.isArray(b?.sibs) ? b.sibs.slice(0, 6) : [];
+    const sibs = Array.isArray(b?.sibs) ? b.sibs.slice(0, GP_FAMILY_PICKS_MAX) : [];
     if (!sibs.length || typeof b?.household !== 'string') return null;
     // A household token a confirm bound to another sign-up is not read (IP-20261216-02).
     if (this.lookup()?.householdAllowedFor && !(await this.lookup().householdAllowedFor(b.household, signup))) return null;
@@ -349,6 +355,7 @@ export class GpJobs {
     const t = this.now();
     if (job.kind === 'print') {
       st.printed[job.signup] = t;
+      st.checked[job.signup] = t;   // printed by a page that sends its picks: repair() leaves it alone
       st.prints += 1;
       st.status[job.signup] = { ...(st.status[job.signup] || {}), print: 'sending', at: t };
       if (job.net) this.perNet.set(job.net, [...(this.perNet.get(job.net) || []), t]);
@@ -399,6 +406,50 @@ export class GpJobs {
     }
   }
 
+  /**
+   * Until 2026-12-28 the page left the brothers and sisters tapped from the family on file out of
+   * the print, the Drive copies and the spreadsheet (it never sent their picks). Each sign-up
+   * printed before then is looked at ONCE: the names its confirmation to the family listed are
+   * still kept sealed for the reminders (gpreminder.js `home`: the matched child, then the tapped
+   * ones), so with exactly one tapped child a `missing` job is sent: the job gives them the car
+   * with no row yet, prints that one race sheet, and saves the copy and the row. More than one
+   * cannot be told apart by car, so the leaders' card says they are missing. Marked before the
+   * dispatch, never sent twice. Never throws.
+   */
+  async repair() {
+    if (this.repaired || !this.configured()) return;
+    this.repaired = true;
+    try {
+      const { season } = await this.grandPrix().season();
+      const { data } = await this.grandPrix().list(season.season);
+      const st = await this.state();
+      for (const e of data.list) {
+        if (e.cancelled || !st.printed[e.id] || st.checked[e.id]) continue;
+        const t = this.now();
+        st.checked[e.id] = t;
+        await this.saveState(st);
+        const home = await this.grandPrix().reminders?.open(`${e.id}|home`);
+        const tapped = Array.isArray(home?.names) ? home.names.slice(1) : [];
+        if (!tapped.length) continue;
+        const entry = GpJobs.entryOf(e);
+        const sameCars = Array.isArray(home.cars) && home.cars.length === entry.cars.length && home.cars.every((/** @type {any} */ n, /** @type {number} */ i) => n === entry.cars[i].n);
+        st.status[e.id] = { ...(st.status[e.id] || {}), short: tapped.length };
+        await this.saveState(st);
+        if (tapped.length !== 1 || !sameCars) { this.log('[gpjobs] race sheets were left out of a print; the leaders\u2019 card says so'); continue; }
+        const key = toBase64Url(randomBytes(32));
+        const extra = await sealWithKey(key, { missing: splitName(tapped[0]), emails: Array.isArray(home.to) ? home.to : [] });
+        await this.sweep();
+        const id = Array.from(randomBytes(8), (b) => b.toString(16).padStart(2, '0')).join('');
+        const job = { id, upload: '', kind: 'missing', signup: e.id, parts: 0, chars: 0, next: 0, pages: 2, at: t, sent: t, entry, extra };
+        await this.storage.put(jobKey(id), job);
+        const d = await this.prints().dispatch(GP_JOBS_WORKFLOW, { gp_job: `${id}.${key}` }, { timeoutMs: 8000 });
+        if (!d.ok) { await this.drop(job); this.log(`[gpjobs] the missing race sheet's job did not start (${d.status})`); }
+      }
+    } catch {
+      this.log('[gpjobs] the check for missing race sheets failed');
+    }
+  }
+
   // ── the print job's routes (the machine token) ──────────────────────────────
 
   /** GET /v1/grandprix/jobs/:id: the job as the print job needs it. @param {string} id */
@@ -442,14 +493,14 @@ export class GpJobs {
     const { season } = await this.grandPrix().season();
     const res = await cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
       saveToSentItems: false,   // children's names and sheets are not left in the shared mailbox
-      message: {
+      message: withBcc({
         subject: GP_MAIL_SUBJECT,
         body: { contentType: 'html', content: familyMail(season, fam.racers) },
         toRecipients: to.map((/** @type {string} */ address) => ({ emailAddress: { address } })),
         attachments: fam.racers.map((/** @type {any} */ r, /** @type {number} */ i) => ({
           '@odata.type': '#microsoft.graph.fileAttachment', name: sheetFileName(r), contentType: 'application/pdf', contentBytes: files[i],
         })),
-      },
+      }),
     });
     if (!res.ok) { this.log(`[gpjobs] the family's race sheets were not mailed (${res.status})`); return json({ mailed: 'failed' }); }
     return json({ mailed: 'sent', to: to.map(maskEmail) });
@@ -473,7 +524,14 @@ export class GpJobs {
     } else if (job.signup) {
       const was = st.status[job.signup] || {};
       const next = { ...was, at: t };
-      if (job.kind === 'print') next.print = pick(b?.print) || 'failed';
+      if (job.kind === 'missing' && pick(b?.print) === 'sent') delete next.short;   // repair(): the sheet left out has printed
+      if (job.kind === 'print') {
+        next.print = pick(b?.print) || 'failed';
+        // Fewer race sheets than cars (a racer whose name could not be read): the leaders' card says so.
+        const cars = Array.isArray(job.entry?.cars) ? job.entry.cars.length : 0;
+        const short = Number.isInteger(b?.sheets) ? cars - b.sheets : 0;
+        if (next.print === 'sent' && short > 0) next.short = short; else delete next.short;
+      }
       if (job.kind === 'cancel' && job.notMe) next.cancelSheet = pick(b?.print) || 'failed';   // the CANCEL CAR sheet (gpnotme.js)
       for (const k of ['drive', 'sheet', 'mail']) { const v = pick(b?.[k]); if (v && v !== 'none') next[k] = v; }
       st.status[job.signup] = next;

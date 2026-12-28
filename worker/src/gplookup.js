@@ -41,6 +41,7 @@
 // (GP_LOOKUP_STALE_BATCH_MS in batch mode, where the roster comes with the Tuesday batch every 14 days).
 // The typed names live in memory for one request; nothing personal is ever logged.
 
+import { withBcc } from './gpbcc.js';
 import { json, fail } from './http.js';
 import { netOf } from './netof.js';
 import { hmac, randomBytes, toBase64Url, toHex } from './crypto.js';
@@ -779,7 +780,7 @@ export class GpLookup {
       const html = m.html.includes(marker) ? m.html.replace(marker, `${row}\n${marker}`) : m.html.replace('</body>', `<p>${esc(namesLine)}</p></body>`);
       return cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
         saveToSentItems: false,   // the private link and the names are not left in the shared mailbox
-        message: {
+        message: withBcc({
           subject: m.subject,
           body: { contentType: 'html', content: html },
           toRecipients: to.map((/** @type {string} */ address) => ({ emailAddress: { address } })),
@@ -787,7 +788,7 @@ export class GpLookup {
             { '@odata.type': '#microsoft.graph.fileAttachment', name: `grand-prix-${season.season}.ics`, contentType: 'text/calendar', contentBytes: btoa(ics) },
             ...(attach && files ? sheetAttachments(files) : []),
           ],
-        },
+        }),
       });
     };
     let res = await send(Boolean(files));

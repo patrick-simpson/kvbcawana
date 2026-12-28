@@ -47,10 +47,11 @@ test('the message: attachments only, no text part', () => {
 });
 
 /** A stand-in SMTP server: answers each step, keeps what it was sent. */
-function fakeSmtp({ authCode = 235 } = {}) {
+function fakeSmtp({ authCode = 235, refuse = '' } = {}) {
   const got = { lines: [], data: '' };
   const server = net.createServer((sock) => {
     sock.setEncoding('utf8');
+    sock.on('error', () => {});   // Windows: the client closed first
     let inData = false;
     let buf = '';
     sock.write('220 ready\r\n');
@@ -67,6 +68,7 @@ function fakeSmtp({ authCode = 235 } = {}) {
         got.lines.push(line);
         if (line.startsWith('EHLO')) sock.write('250-hello\r\n250-AUTH PLAIN\r\n250 OK\r\n');
         else if (line.startsWith('AUTH')) sock.write(`${authCode} auth\r\n`);
+        else if (refuse && line.includes(refuse)) sock.write('550 no such mailbox\r\n');
         else if (line.startsWith('MAIL') || line.startsWith('RCPT')) sock.write('250 ok\r\n');
         else if (line === 'DATA') { inData = true; sock.write('354 go\r\n'); } else if (line === 'QUIT') { sock.write('221 bye\r\n'); sock.end(); }
       }
@@ -89,6 +91,18 @@ test('sendMail speaks SMTP: auth, envelope, dot-stuffed data', async () => {
   try {
     await assert.rejects(sendMail({ user: 'a@b.co', pass: 'x', from: 'a@b.co', to: 'c@d.co', message: 'x', connect: () => net.connect(bad.port, '127.0.0.1') }), /smtp auth 535/);
   } finally { bad.server.close(); }
+});
+
+test('sendMail gives a second mailbox a blind copy; one the server refuses does not stop the mail', async () => {
+  for (const refuse of ['', 'copy@example.org']) {
+    const s = await fakeSmtp({ refuse });
+    try {
+      await sendMail({ user: 'a@b.co', pass: 'x', from: 'a@b.co', to: 'c@d.co', bcc: 'copy@example.org', message: 'Subject: x\r\n\r\nhi', connect: () => net.connect(s.port, '127.0.0.1') });
+      assert.deepEqual(s.got.lines.slice(3, 6), ['RCPT TO:<c@d.co>', 'RCPT TO:<copy@example.org>', 'DATA']);
+      assert.doesNotMatch(s.got.data, /copy@/);
+    } finally { s.server.close(); }
+  }
+  await assert.rejects(sendMail({ user: 'a@b.co', pass: 'x', from: 'a@b.co', to: 'c@d.co', bcc: 'x\r\nRCPT', message: 'x' }), /bad-address/);
 });
 
 /** A stand-in sync Worker answering /api/v1/print/handbook. */

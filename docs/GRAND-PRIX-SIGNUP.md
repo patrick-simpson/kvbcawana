@@ -25,7 +25,7 @@ The page: awana.kvbchurch.org/grandprix/ (`site/grandprix/`; `/grand-prix` redir
 | Parent's name | yes (own) | yes | NO | NO | NO |
 | Parent's email | yes (own) | yes | only in the one create/edit request, to send the email; never logged. The one exception: with build day ticked it is kept SEALED until the build-day reminder goes (below) | yes (the recipient) | NO |
 | Car numbers, leagues, build-day tick, which racers pay the $5 (yes or no each) | yes | yes | yes (it assigns the numbers) | in the email | NO (no list is served without a session) |
-| The private change link (id, token, key) | yes | NO | only in the create/edit request, to put it in the email; stores SHA-256(token) only | the email (not kept in Sent Items) | NO |
+| The private change link (id, token, key) | yes | whoever reads the Awana mailbox (the blind copy, owner 2026-12-27) | only in the create/edit request, to put it in the email; stores SHA-256(token) only | the email and its blind copy to awana@kvbchurch.org (not kept in Sent Items) | NO |
 | Counts (racers per league, build-day ticks) | | yes | yes | | the public page shows only open / closed / full |
 
 ## Two sealed copies, both made in the parent's browser

@@ -98,9 +98,11 @@ async function upload(call, startPath, start, payload, sendExtra = {}) {
 
 /**
  * The typed racers (with their car numbers) and the masked ones (a pick and their place).
+ * A masked racer's `sib` in the record is their SEALED name, which says nothing here, so the picks come beside it.
  * @param {any[]} racers the record's racers, in the sign-up's order @param {any[]} cars the Worker's answer's cars, same order
+ * @param {(string | undefined)[]} [picks] per racer: the pick of one tapped from the family on file
  */
-export function splitRacers(racers, cars) {
+export function splitRacers(racers, cars, picks = []) {
   /** @type {{ i: number, first: string, last: string, league: string, pays: boolean, car: number | null }[]} */
   const typed = [];
   /** @type {{ pick: string, i: number }[]} */
@@ -108,7 +110,7 @@ export function splitRacers(racers, cars) {
   racers.forEach((r, i) => {
     const car = cars[i];
     if (!r || !car) return;
-    if (r.sib) { if (r.sib.pick) sibs.push({ pick: String(r.sib.pick), i }); return; }
+    if (r.sib) { if (picks[i]) sibs.push({ pick: String(picks[i]), i }); return; }
     typed.push({ i, first: String(r.first || ''), last: String(r.last || ''), league: car.league, pays: Boolean(car.fee), car: typeof car.n === 'number' ? car.n : null });
   });
   return { typed, sibs };
@@ -117,11 +119,11 @@ export function splitRacers(racers, cars) {
 /**
  * After a NEW sign-up: the copier stack and the spreadsheet's rows. Never throws.
  * @param {{ call: (m: string, p: string, b?: any) => Promise<{ status: number, body: any }>, id: string, season: any,
- *   kit: { PDFLib: any, fontkit: any, qrcode: any, fonts: any }, racers: any[], cars: any[], email?: string, household?: string, now?: Date }} o
+ *   kit: { PDFLib: any, fontkit: any, qrcode: any, fonts: any }, racers: any[], cars: any[], picks?: (string | undefined)[], email?: string, household?: string, now?: Date }} o
  */
-export async function gpPrintJob({ call, id, season, kit, racers, cars, email = '', household = '', now = new Date() }) {
+export async function gpPrintJob({ call, id, season, kit, racers, cars, picks = [], email = '', household = '', now = new Date() }) {
   try {
-    const { typed, sibs } = splitRacers(racers, cars);
+    const { typed, sibs } = splitRacers(racers, cars, picks);
     const total = typed.length + sibs.length;
     if (!total) return 'failed';
     const pdf = await stackPdf({ ...kit, season, racers: typed, sheets: total, now });

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, parseJob, sheetKit, racersOf } from '../gp-jobs.mjs';
+import { GP_BCC, run, parseJob, sheetKit, racersOf } from '../gp-jobs.mjs';
 import { sealJob } from '../../../shared/gpPrintJob.js';
 import { stackPdf, leaderSheets, coverWords, cancelSheetPdf, cancelWords } from '../../../shared/gpStack.js';
 import { GP_SEASON_DEFAULT as season } from '../../../shared/grandPrix.js';
@@ -73,15 +73,17 @@ async function quiet(fn) {
 
 const ENV = { GP_JOB: '', SITE_ORIGIN: 'https://awana.example', PRINT_FETCH_TOKEN: 'machine', GMAIL_USER: 'owner@gmail.com', GMAIL_APP_PASSWORD: 'app pass', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'cs', GOOGLE_REFRESH_TOKEN: 'rt' };
 
-test('a new sign-up: one stack printed (cover, the typed racer, the family racer), Drive, rows, the family email through the Worker', async () => {
+test('a new sign-up: one stack printed (cover, the typed racer, the family racer), Drive, rows; no sheet mailed to the family, the Awana mailbox blind-copied', async () => {
   const { body, key } = await printJob();
   const w = stand({ job: body });
   const google = fakeGoogle();
   const mails = [];
   const { out, lines } = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
-  assert.deepEqual(out, { print: 'sent', drive: 'saved', sheet: 'saved', mail: 'sent' });
+  assert.deepEqual(out, { print: 'sent', sheets: 2, drive: 'saved', sheet: 'saved', mail: 'none' });
   assert.equal(mails.length, 1);
   assert.equal(mails[0].to, 'kvbcdownstairs@print.epsonconnect.com');
+  assert.equal(mails[0].bcc, GP_BCC);
+  assert.ok(!mails[0].message.includes(GP_BCC));
   const attached = /filename="([^"]+)"/.exec(mails[0].message)[1];
   assert.equal(attached, 'Grand Prix 2027 race sheets.pdf');
   assert.match(lines.join('\n'), /Stack: 3 pages \(the cover and 2 race sheets\)/);
@@ -91,11 +93,8 @@ test('a new sign-up: one stack printed (cover, the typed racer, the family racer
   assert.equal(google.writes[0].range, 'Racers!A1:J1');
   assert.ok(google.batches.some((r) => r.updateDimensionProperties));
   assert.deepEqual(google.appends.map((r) => [r[0], r[1], r[7], r[8], r[9]]), [[12, 'Zebulon', 'Signed up', 'typed@example.org, madqf@gmail.com', ID], [50, 'Oliver', 'Signed up', 'typed@example.org, madqf@gmail.com', ID]]);
-  // The family email: the Worker is asked with the key and the PDFs, never an address.
-  const mail = w.calls.find((c) => c.url.endsWith('/mail'));
-  assert.deepEqual(Object.keys(mail.body).sort(), ['files', 'key']);
-  assert.equal(mail.body.files.length, 1);
-  assert.equal(mail.auth, 'Bearer machine');
+  // The church hands the sheets out: none is mailed to the family.
+  assert.ok(!w.calls.some((c) => c.url.endsWith('/mail')));
   const done = w.calls.find((c) => c.url.endsWith('/done'));
   assert.deepEqual(done.body, out);
   // The log names no one and never shows the key.
@@ -108,7 +107,7 @@ test('no secrets: the print skipped without Gmail, Drive and the sheet skipped w
   const { body, key } = await printJob({ family: false });
   const w = stand({ job: body });
   const { out, lines } = await quiet(() => run({ GP_JOB: `${JOB}.${key}`, SITE_ORIGIN: 'https://awana.example', PRINT_FETCH_TOKEN: 'machine' }, { get: w.get, now: () => NOW }));
-  assert.deepEqual(out, { print: 'skipped', drive: 'none', sheet: 'none', mail: 'none' });
+  assert.deepEqual(out, { print: 'skipped', sheets: 1, drive: 'none', sheet: 'none', mail: 'none' });
   assert.match(lines.join('\n'), /Drive and spreadsheet: skipped \(the Google secrets are not set\)/);
   assert.ok(w.calls.some((c) => c.url.endsWith('/done')));
 });
@@ -120,6 +119,7 @@ test('a dry run: the stack to GMAIL_USER, nothing to Drive, the sheet or the fam
   const mails = [];
   const { out } = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}`, DRY_RUN: 'true' }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
   assert.equal(mails[0].to, 'owner@gmail.com');
+  assert.equal(mails[0].bcc, undefined);
   assert.equal(out.mail, 'none');
   assert.equal(google.saved.length + google.appends.length, 0);
   assert.ok(!w.calls.some((c) => c.url.endsWith('/mail')));
@@ -134,6 +134,35 @@ test('a stack over 41 pages (the cover and 40 racers) is never printed, and the 
   await assert.rejects(quiet(() => run({ ...ENV, GOOGLE_REFRESH_TOKEN: '', GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, now: () => NOW })), /at most 41/);
   assert.equal(mails.length, 0);
   assert.equal(w.calls.find((c) => c.url.endsWith('/done')).body.print, 'failed');
+});
+
+test('a racer a print left out: the one car with no row gets the name; one sheet printed, saved and its row written, nothing else touched', async () => {
+  const key = 'k'.repeat(43);
+  const cars = [{ n: 50, league: 'senior', fee: false }, { n: 1, league: 'junior', fee: false }];
+  const job = { kind: 'missing', signup: ID, pages: 2, season, entry: { at: NOW.toISOString(), build: true, cars }, ct: null, extra: await sealWith(key, { missing: { first: 'Oliver', last: 'Quillfeather' }, emails: ['madqf@gmail.com'] }) };
+  const have = [50, 'Zebulon', 'Racewell', 'Senior', 'No', 'Yes', 'x', 'Signed up', '', ID];
+  const go = async (rows) => {
+    const w = stand({ job });
+    const google = fakeGoogle(rows);
+    const mails = [];
+    const r = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+    return { w, google, mails, ...r };
+  };
+  const a = await go([[], have]);
+  assert.deepEqual(a.out, { print: 'sent', drive: 'saved', sheet: 'saved', mail: 'none' });
+  assert.equal(a.mails.length, 1);
+  assert.deepEqual(a.google.saved.map((s) => [s.name, s.pages]), [['001 Quillfeather, Oliver.pdf', 1]]);
+  assert.deepEqual(a.google.appends.map((r) => [r[0], r[1], r[2], r[3], r[5], r[7], r[8], r[9]]), [[1, 'Oliver', 'Quillfeather', 'Junior', 'Yes', 'Signed up', 'madqf@gmail.com', ID]]);
+  assert.ok(!a.google.writes.some((x) => /A2:J2/.test(x.range)));
+  assert.deepEqual(a.w.calls.find((c) => c.url.endsWith('/done')).body, a.out);
+  assert.doesNotMatch(a.lines.join('\n'), SECRETS);
+  // Both cars with a row already, or neither: nothing prints.
+  for (const rows of [[[], have, [1, 'Oliver', 'Quillfeather', 'Junior', 'No', 'Yes', 'x', 'Signed up', '', ID]], [[]]]) {
+    const b = await go(rows);
+    assert.equal(b.mails.length, 0);
+    assert.equal(b.google.appends.length, 0);
+    assert.equal(b.out.print, 'none');
+  }
 });
 
 test('a cancel: no key, no print, the rows struck through', async () => {

@@ -5,14 +5,18 @@
 //   print   the parent's stack (a cover and the race sheets, made in their browser) plus the
 //           sheets of racers picked from the family on file (the Worker's sealed part), ONE PDF,
 //           mailed to the downstairs Epson (never retried); each racer's sheet saved to Drive; one
-//           row per racer in the leaders' spreadsheet; the family-on-file racers' sheets mailed
-//           by the Worker to the family's on-file address(es) only.
+//           row per racer in the leaders' spreadsheet. No sheet is mailed to a family: the church
+//           prints them and hands them out (owner 2026-12-27).
 //   update  the rows follow a change ("Changed"; a removed racer "Removed", struck through), and a
 //           new PDF when a racer's league, number or name changed. No print.
 //   cancel  the rows marked "Cancelled", struck through. Never deleted. No print, except a
 //           "This wasn't me" cancel (`notMe`, worker/src/gpnotme.js): ONE page, CANCEL CAR #n in
 //           big letters (car numbers and leagues only), mailed to the downstairs Epson.
 //   leader  a leader's stack: print only.
+//   missing one racer left out of a print before 2026-12-28 (worker/src/gpjobs.js repair): the
+//           sign-up's one car with no row gets the name the Worker sealed; one race sheet printed,
+//           saved to Drive, and its row written.
+// Every print email is blind-copied to the Awana mailbox (GP_BCC, owner 2026-12-27).
 // The sheets are drawn with the SAME module and files the browser uses (shared/raceSheet.js,
 // shared/gpStack.js, site/grandprix/sheet/). Without the owner's Google secrets (GOOGLE_CLIENT_ID,
 // GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN; google.mjs) the Drive and
@@ -29,15 +33,17 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { ADDRESS_RE, EPSON_ADDRESS, buildMessage, recipientAllowed, sendMail } from '../handbook/smtp.mjs';
-import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX, appendPages, cancelSheetPdf, leaderSheets } from '../../shared/gpStack.js';
+import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX, appendPages, cancelSheetPdf, leaderSheets, stackPdf } from '../../shared/gpStack.js';
 import { sheetFileName } from '../../shared/raceSheet.js';
 import { ensureHome, googleClient, hideIdColumn, oauthCreds, purgeSeason, strikeRequest } from './google.mjs';
-import { HEADERS, planRows } from './rows.mjs';
+import { HEADERS, findRow, planRows } from './rows.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8'));
 const SHEET_DIR = path.resolve(HERE, '../../site/grandprix/sheet');
 const log = (/** @type {string} */ s) => console.log(s);
+/** The Awana mailbox: a blind copy of every Grand Prix email (worker/src/gpbcc.js has the families'). */
+export const GP_BCC = 'awana@kvbchurch.org';
 
 class Fatal extends Error {}
 
@@ -108,7 +114,7 @@ async function printStack(env, pdf, season, send, { name: what = 'race sheets', 
   const name = `Grand Prix ${season} ${what}.pdf`;
   const message = buildMessage({ from: user, to, subject: `${dry ? '[Dry run] ' : ''}${about}`, attachments: [{ name, bytes: pdf }] });
   try {
-    await send({ user, pass, from: user, to, message });
+    await send({ user, pass, from: user, to, ...(dry ? {} : { bcc: GP_BCC }), message });
   } catch (e) {
     const why = String(/** @type {any} */ (e).message || 'smtp');
     log(/** @type {any} */ (e).afterData
@@ -189,23 +195,24 @@ export async function run(env, deps = {}) {
     if (job.kind !== 'cancel' && !key) throw new Fatal('This job needs its key.');
     const mine = job.ct ? await openSealed(job.ct, key) : null;
     const fam = job.extra ? await openSealed(job.extra, key) : null;
+    if (job.kind === 'missing') return await missingSheet(env, job, fam, kit, now, dry, deps, get, out);
     log(`Job: ${job.kind}${fam ? `, ${fam.racers.length} racer(s) from the family on file` : ''}.`);
 
     // The print.
-    let famFiles = [];
     if (job.kind === 'print' || job.kind === 'leader') {
       if (!mine?.pdf) throw new Fatal('The job has no PDF.');
       const { PDFDocument } = kit.PDFLib;
       const doc = await PDFDocument.load(Buffer.from(mine.pdf, 'base64'));
       if (fam?.racers?.length) {
-        famFiles = [];
-        for (const r of fam.racers) famFiles.push(await leaderSheets({ ...kit, season: job.season, racers: [r], now }));
-        for (const f of famFiles) await appendPages(kit.PDFLib, doc, f);
+        for (const r of fam.racers) await appendPages(kit.PDFLib, doc, await leaderSheets({ ...kit, season: job.season, racers: [r], now }));
       }
       const pages = doc.getPageCount();
       const max = job.kind === 'leader' ? GP_LEADER_PAGES_MAX : GP_STACK_PAGES_MAX;
       if (pages < 2 || pages > max) throw new Fatal(`The stack has ${pages} pages; at most ${max} print.`);
       log(`Stack: ${pages} pages (the cover and ${pages - 1} race sheet${pages === 2 ? '' : 's'}).`);
+      const cars = job.kind === 'print' && Array.isArray(job.entry?.cars) ? job.entry.cars.length : 0;
+      if (pages - 1 < cars) log(`::warning::${cars - (pages - 1)} of the ${cars} racers have no race sheet in this stack. Print theirs from the Grand Prix card in /settings.`);
+      if (job.kind === 'print') out.sheets = pages - 1;
       out.print = await printStack(env, await doc.save(), job.season?.season || '', deps.send || sendMail);
     }
 
@@ -240,23 +247,40 @@ export async function run(env, deps = {}) {
       }
     }
 
-    // The family-on-file racers' sheets, mailed by the Worker to the on-file address(es) only.
-    if (fam?.racers?.length && famFiles.length === fam.racers.length) {
-      if (dry) log('Family email: skipped (dry run).');
-      else {
-        const m = await w('POST', `/${id}/mail`, { key, files: famFiles.map((f) => Buffer.from(f).toString('base64')) });
-        out.mail = m.body?.mailed === 'sent' ? 'sent' : m.body?.mailed === 'off' || m.body?.mailed === 'none' ? 'skipped' : 'failed';
-        log(`Family email: ${out.mail}.`);
-      }
-    }
     return out;
   } catch (e) {
-    if ((job.kind === 'print' || job.kind === 'leader' || (job.kind === 'cancel' && job.notMe)) && out.print === 'none') out.print = 'failed';
+    if ((['print', 'leader', 'missing'].includes(job.kind) || (job.kind === 'cancel' && job.notMe)) && out.print === 'none') out.print = 'failed';
     throw e;
   } finally {
     const d = await w('POST', `/${id}/done`, out).catch(() => ({ status: 0 }));
     log(`Told the sync service (HTTP ${d.status}); the job is deleted there.`);
   }
+}
+
+/**
+ * One racer a print left out (kind `missing`). Their car is the sign-up's only one with no row in
+ * the spreadsheet; anything else (no row missing, or more than one) prints nothing.
+ * @param {NodeJS.ProcessEnv} env @param {any} job @param {any} fam {missing: {first, last}, emails} @param {any} kit @param {Date} now
+ * @param {boolean} dry @param {any} deps @param {typeof fetch} get @param {any} out
+ */
+async function missingSheet(env, job, fam, kit, now, dry, deps, get, out) {
+  const config = deps.config || CONFIG;
+  const creds = oauthCreds(env);
+  const name = fam?.missing;
+  if (!name?.first || !creds || dry) { log('Missing race sheet: nothing done (no name, no Google secrets, or a dry run).'); return out; }
+  const google = await (deps.google || ((/** @type {any} */ c) => googleClient(c, { fetchFn: get })))(creds);
+  const { sheet } = await ensureHome(google, String(job.season?.season || ''), config);
+  const rows = (await google.values(sheet, `${config.tab}!A1:J`)).slice(1);
+  const free = (job.entry?.cars || []).filter((/** @type {any} */ c) => findRow(rows, job.signup, typeof c.n === 'number' ? c.n : null, name) < 0);
+  if (free.length !== 1) { log(`::warning::Missing race sheet: ${free.length} cars of this sign-up have no row, so nothing was printed.`); return out; }
+  const racer = { ...name, car: typeof free[0].n === 'number' ? free[0].n : null, league: free[0].league, pays: Boolean(free[0].fee) };
+  const pdf = await stackPdf({ ...kit, season: job.season, racers: [racer], sheets: 1, now });
+  log('Missing race sheet: found the car; the stack is the cover and 1 race sheet.');
+  out.print = await printStack(env, pdf, job.season?.season || '', deps.send || sendMail);
+  const r = await saveToGoogle(google, { ...job, kind: 'print' }, kit, now, { racers: [racer], emails: fam.emails || [] }, config);
+  out.drive = r.drive;
+  out.sheet = r.sheet;
+  return out;
 }
 
 /**
