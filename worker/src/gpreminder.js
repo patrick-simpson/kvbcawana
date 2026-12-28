@@ -536,7 +536,8 @@ export class GpReminder {
           meta.n = (meta.n || 0) + 1; meta.sending = true; this.index.day.sent += 1;
           await this.saveIndex();
           const sameCars = Array.isArray(rec.cars) && rec.cars.length === entry.cars.length && rec.cars.every((/** @type {any} */ n, /** @type {number} */ i) => n === entry.cars[i].n);
-          const names = part.endsWith('|home') && sameCars && Array.isArray(rec.names) ? rec.names : [];
+          // Every racer by name or none (gplookup.js mailConfirm): a child typed instead of tapped is not among them.
+          const names = part.endsWith('|home') && sameCars && rec.names?.length === rec.cars.length ? rec.names : [];
           const m = kind === 'build' ? reminderMail({ season, cars: entry.cars, names }) : raceReminderMail({ season, cars: entry.cars, names });
           const r = await this.send(cm, rec.to, m);
           if (r.ok) { await this.finish(part, kind); count.sent += 1; count.lastAt = new Date(this.now()).toISOString(); sent += 1; }

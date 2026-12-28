@@ -783,7 +783,8 @@ export class GpLookup {
     const row = `<tr><td style="padding:16px 20px 0;font-size:16px;font-family:Arial,Helvetica,sans-serif"><b>${esc(namesLine)}</b></td></tr>`;
     const marker = '<tr><td style="padding:16px">';
     const m = gpMail({ season, cars: entry.cars, build: entry.build, link, notMe, now: t });
-    const html = m.html.includes(marker) ? m.html.replace(marker, `${row}\n${marker}`) : m.html.replace('</body>', `<p>${esc(namesLine)}</p></body>`);
+    // Only when it is every racer: a child typed instead of tapped is not among them, and a short list looks like somebody was left out.
+    const html = names.length !== entry.cars.length ? m.html : m.html.includes(marker) ? m.html.replace(marker, `${row}\n${marker}`) : m.html.replace('</body>', `<p>${esc(namesLine)}</p></body>`);
     const res = await inTime(cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
       saveToSentItems: false,   // nothing in Sent Items: the Awana mailbox gets its one copy as the bcc (gpbcc.js)
       message: withBcc({

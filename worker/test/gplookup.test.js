@@ -81,11 +81,11 @@ async function setup({ env = MS, keyed = true, roster = ROSTER } = {}) {
   /** A lookup from a fresh network each time unless one is named (the 2 s gap is per network). */
   const look = (first, last, ip = `10.1.${Math.floor(n / 250)}.${(n++ % 250) + 1}`, extra = {}) => call('POST', '/v1/grandprix/lookup', { first, last, ...extra }, { ip });
   /** A sign-up as grandprix.js keeps it (its own tests cover making one through the route). */
-  const signUp = async () => {
+  const signUp = async (racers = 1) => {
     const s = newSignupSecrets();
     const doc = await core.grandPrix.list(GP_SEASON_DEFAULT.season);
     const at = new Date(t).toISOString();
-    doc.data.list.push({ id: s.id, tokenHash: await tokenHash(s.token), cars: [{ n: GrandPrix.takeCar(doc.data, 'junior'), league: 'junior', fee: false }], build: true, at, changedAt: at, mails: 0 });
+    doc.data.list.push({ id: s.id, tokenHash: await tokenHash(s.token), cars: Array.from({ length: racers }, () => ({ n: GrandPrix.takeCar(doc.data, 'junior'), league: 'junior', fee: false })), build: true, at, changedAt: at, mails: 0 });
     await doc.save();
     return s;
   };
@@ -453,7 +453,7 @@ describe('Grand Prix lookup: a parent to race (owner 2026-12-11)', () => {
     const stored = storedText(s.storage);
     for (const secret of ['Sarah', 'Daniel', 'Brightwater']) expect(stored).not.toContain(secret);
     // A picked parent is named in the family's own confirmation.
-    const su = await s.signUp();
+    const su = await s.signUp(2);
     const c = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [r.parents[0].pick], key: su.key }, { gp: su.token });
     expect(c.body.mailed).toBe('sent');
     expect(s.sent.at(-1).body.message.body.content).toContain('Signed up: Madison Quillfeather, Sarah Quillfeather.');
@@ -527,7 +527,7 @@ describe('Grand Prix lookup: the confirmation to the email on file', () => {
   it('mails the on-file addresses (not the one the parent typed), the children it names in full, and the link', async () => {
     const s = await setup();
     const r = (await s.look('Madison', 'Quillfeather')).body;
-    const su = await s.signUp();
+    const su = await s.signUp(2);
     const oliver = r.siblings.find((x) => x.name === `O${GP_MASK}r`).pick;
     const c = await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [oliver], key: su.key, skip: 'MADQF@gmail.com' }, { gp: su.token });
     expect(c.body).toEqual({ mailed: 'sent', to: [`dad${GP_MASK}@${GP_MASK}`] });
@@ -540,6 +540,16 @@ describe('Grand Prix lookup: the confirmation to the email on file', () => {
     expect(html).not.toContain('Jo Quillfeather');
     expect(html).toContain(`#edit=${su.id}.${su.token}.${su.key}`);
     expect(everything(s.storage)).not.toMatch(plainWords(['Oliver', 'Madison']));
+  });
+
+  it('a brother typed instead of tapped: no names at all, never a short list', async () => {
+    const s = await setup();
+    const r = (await s.look('Madison', 'Quillfeather')).body;
+    const su = await s.signUp(2);
+    expect((await s.call('POST', '/v1/grandprix/lookup/confirm', { id: su.id, household: r.household, picks: [], key: su.key }, { gp: su.token })).body.mailed).toBe('sent');
+    const html = s.sent.at(-1).body.message.body.content;
+    expect(html).toContain('You signed up 2 racers.');
+    expect(html).not.toMatch(/Signed up:|Madison/);
   });
 
   it('race sheets from a page opened before 2026-12-27 are ignored: the email goes without them and keeps none', async () => {

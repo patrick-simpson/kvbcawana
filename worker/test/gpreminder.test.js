@@ -269,6 +269,15 @@ describe('Grand Prix reminder: names', () => {
     expect(s.reminders().length).toBe(1);
   });
 
+  it('names every racer or nobody: a child typed instead of tapped is not in the list kept', async () => {
+    const s = await setup();
+    const su = await s.signUp({ email: '' });
+    await s.core.gpReminder.onFile(await s.entryOf(su.s.id), { e: HOME, k: [{ p: 'a', n: KIDS[0] }, { p: 'b', n: KIDS[1] }] }, []);
+    await s.alarmAt(SEND_AT);
+    await s.alarmAt(RACE_AT);
+    for (const m of [s.reminders()[0], s.races()[0]]) expect(m.body.message.body.content).not.toMatch(new RegExp(`Signed up:|${KIDS[0]}`));
+  });
+
   it('leaves the names out once the cars changed', async () => {
     const s = await setup();
     const su = await s.signUp({ email: '' });
