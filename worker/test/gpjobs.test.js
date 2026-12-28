@@ -5,10 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SyncCore } from '../src/sync.js';
 import { everything, memoryStore, plainWords, signInV2 } from './helpers.js';
-import { bodyCapFor } from '../src/index.js';
 import { GrandPrix } from '../src/grandprix.js';
 import {
-  GP_JOBS_WORKFLOW, GP_MAIL_BODY_MAX, GP_PURGE_RETRY_MS, GP_PURGE_TRIES, GP_MAIL_SUBJECT, GP_PRINTS_PER_NET_DAY, GP_UPDATES_PER_SIGNUP_DAY, openWithKey, sealWithKey, splitName,
+  GP_JOBS_WORKFLOW, GP_PURGE_RETRY_MS, GP_PURGE_TRIES, GP_PRINTS_PER_NET_DAY, GP_UPDATES_PER_SIGNUP_DAY, openWithKey, sealWithKey, splitName,
 } from '../src/gpjobs.js';
 import { GP_SEASON_DEFAULT, purgeAt } from '../../shared/grandPrix.js';
 import { newSignupSecrets, tokenHash } from '../../shared/grandPrixCrypto.js';
@@ -16,7 +15,7 @@ import { gpLeaderPrint, gpPrintJob, gpUpdateJob, sealJob } from '../../shared/gp
 
 // The Grand Prix print and sheet jobs (routes.md 10.33): the browser's sealed stack, one print per
 // sign-up ever, the family-on-file racers added from the household token and sealed with the
-// job's key, their email to the on-file address only, the cancel job, the leaders' status.
+// job's key, no race sheet mailed to anyone, the cancel job, the leaders' status.
 
 const PASS = 'kennebec';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -111,7 +110,7 @@ describe('the Grand Prix print job', () => {
     expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars })).toBe('printed');
     expect(s.dispatches).toHaveLength(1);
     // The outcome: the leaders' status (no names), the job deleted.
-    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', drive: 'saved', sheet: 'saved', mail: 'none' })).status).toBe(200);
+    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', drive: 'saved', sheet: 'saved' })).status).toBe(200);
     expect([...s.storage.map.keys()].some((k) => k.startsWith('gpjob:'))).toBe(false);
     const st = await s.raw('GET', '/v1/grandprix/jobs/status', undefined, { Authorization: `Bearer ${s.session}` });
     expect(st.body.ready).toBe(true);
@@ -182,7 +181,7 @@ describe('the Grand Prix print job', () => {
     expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: [record()[0]], cars })).toBe('printed');
   });
 
-  it('racers from the family on file: named from the household token, sealed with the job key, mailed to the on-file address only', async () => {
+  it('racers from the family on file: named from the household token, sealed with the job key; no race sheet is mailed to the family', async () => {
     const s = await setup();
     const su = await s.signUp([['junior', false], ['senior', false]]);
     const cars = await carsOf(s, su.id);
@@ -197,23 +196,12 @@ describe('the Grand Prix print job', () => {
     expect(got.pages).toBe(3);   // the cover, Zebulon's sheet here, Oliver's added by the job
     const fam = await openWithKey(key, got.extra);
     expect(fam).toEqual({ racers: [{ i: 1, first: 'Oliver', last: 'Quillfeather', league: 'senior', pays: false, car: 50 }], emails: ['madqf@gmail.com'] });
-    // The email: only to the address on file, whatever the request says; once.
-    const pdf = Buffer.from(await kit.PDFLib.PDFDocument.create().then((d) => { d.addPage(); return d.save(); })).toString('base64');
-    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: [] })).body.reason).toBe('files');
-    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key: 'k'.repeat(43), files: [pdf] })).body.reason).toBe('bad-key');
-    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: [pdf] }, 'wrong')).status).toBe(401);
-    const m = await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: [pdf], to: ['attacker@example.com'] });
-    expect(m.body).toMatchObject({ mailed: 'sent' });
-    expect(s.mails).toHaveLength(1);
-    const msg = s.mails[0].body;
-    expect(msg.saveToSentItems).toBe(false);
-    expect(msg.message.subject).toBe(GP_MAIL_SUBJECT);
-    expect(msg.message.toRecipients).toEqual([{ emailAddress: { address: 'madqf@gmail.com' } }]);
-    expect(msg.message.attachments.map((a) => a.name)).toEqual(['050 Quillfeather, Oliver.pdf']);
-    expect(msg.message.body.content).toContain('Oliver Quillfeather: car #50');
-    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: [pdf] })).body.reason).toBe('mailed');
-    expect(s.mails).toHaveLength(1);
-    await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', drive: 'saved', mail: 'sent' });
+    // The leaders hand the family its sheets (owner 2026-12-27): the job cannot have them mailed. A
+    // job from before asks for it and is told there is no such route; its outcome is still taken.
+    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key, files: ['JVBERi0='] })).status).toBe(404);
+    expect(s.mails).toHaveLength(0);
+    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/done`, { print: 'sent', drive: 'saved', mail: 'failed' })).status).toBe(200);
+    expect((await s.core.gpJobs.status()).signups[su.id]).toEqual({ print: 'sent', drive: 'saved', at: s.now() });
     expect(s.storage.map.has(`gpjob:j:${id}`)).toBe(false);   // the sealed family part goes with the job
   });
 
@@ -225,7 +213,6 @@ describe('the Grand Prix print job', () => {
     expect(await gpPrintJob({ call: s.callAs(su.token), id: su.id, season: GP_SEASON_DEFAULT, kit, racers: record(), cars, household })).toBe('sent');
     const { id } = jobOf(s.dispatches[0]);
     expect((await s.machine('GET', `/v1/grandprix/jobs/${id}`)).body.extra).toBe(null);
-    expect((await s.machine('POST', `/v1/grandprix/jobs/${id}/mail`, { key: 'k'.repeat(43), files: [] })).status).toBe(404);
   });
 
   it('a change sends an update job (no print, no PDF), capped per day; a cancel sends the car numbers only', async () => {
@@ -262,13 +249,12 @@ describe('the Grand Prix print job', () => {
     expect((await openWithKey(key, got.ct)).kind).toBe('leader');
   });
 
-  it('the sealing round-trips between the browser and the Worker; names split; the mail cap', async () => {
+  it('the sealing round-trips between the browser and the Worker; names split', async () => {
     const { wire, key } = await sealJob({ a: 1 });
     expect(await openWithKey(key, wire)).toEqual({ a: 1 });
     expect(await openWithKey(key, await sealWithKey(key, { b: 2 }))).toEqual({ b: 2 });
     expect(await openWithKey('A'.repeat(43), wire)).toBe(null);
     expect(splitName('Mary Ann Quill')).toEqual({ first: 'Mary Ann', last: 'Quill' });
-    expect(bodyCapFor('POST', '/v1/grandprix/jobs/0123456789abcdef/mail')).toBe(GP_MAIL_BODY_MAX);
   });
 
   it('"Clear this season" sends the Drive purge (the season only), once; the card hears when and that it is done', async () => {

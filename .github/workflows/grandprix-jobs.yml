@@ -4,8 +4,8 @@ name: Grand Prix race sheets
 # saying it goes to the Children's Ministry office desk, then a race sheet per racer), each
 # racer's sheet saved to the leaders' Google Drive folder, and one row per racer in their
 # spreadsheet (ids in scripts/grandprix/config.json). A change updates the rows ("Changed"), a
-# cancel marks them "Cancelled" and strikes them through. Racers picked from the family on file
-# have their sheets mailed by the sync Worker to the family's on-file address only.
+# cancel marks them "Cancelled" and strikes them through. No family is mailed a race sheet: the
+# leaders hand them out (owner 2026-12-27).
 #
 # STARTED BY THE SYNC WORKER (worker/src/gpjobs.js, routes.md 10.33) with gp_job = <id>.<key>
 # (a cancel: <id> alone). The key opens the job the parent's browser sealed; it shows in this
@@ -27,7 +27,7 @@ on:
         type: string
         required: true
       dry_run:
-        description: 'Dry run: the stack emailed to GMAIL_USER; no Drive, spreadsheet or family email'
+        description: 'Dry run: the stack emailed to GMAIL_USER; no Drive or spreadsheet'
         type: boolean
         default: false
 

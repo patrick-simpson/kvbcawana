@@ -3,7 +3,6 @@
 import { describe, expect, it } from 'vitest';
 import worker, { BODY_CAPS, bodyCapFor } from '../src/index.js';
 import { GP_SHEETS_BODY_MAX } from '../src/grandprix.js';
-import { GP_MAIL_BODY_MAX } from '../src/gpjobs.js';
 import { GP_NOT_ME_BODY_MAX } from '../src/gpnotme.js';
 import { readLimited as readCapped } from '../src/classroom.js';
 import { BODY_MAX } from '../src/sync.js';
@@ -85,14 +84,12 @@ describe('the edge body caps', () => {
     expect(bodyCapFor('PUT', '/v1/grandprix/signups/abc')).toBeLessThan(BODY_MAX);
     // The Grand Prix sibling lookup (gplookup.js): small public bodies, one row for both routes.
     expect(bodyCapFor('POST', '/v1/grandprix/lookup')).toBeLessThan(BODY_MAX);
-    // The race sheets a confirmation carries (grandprix.js GP_SHEETS_BODY_MAX): base64 PDFs, still capped.
+    // A page opened before 2026-12-27 still sends race sheets with these (grandprix.js GP_SHEETS_BODY_MAX): still capped.
     expect(bodyCapFor('POST', '/v1/grandprix/signups/abc/mail')).toBe(GP_SHEETS_BODY_MAX);
     expect(bodyCapFor('POST', '/v1/grandprix/lookup/confirm')).toBe(GP_SHEETS_BODY_MAX);
-    // The Grand Prix print job's family email (gpjobs.js): the sheets as base64, machine token only.
-    expect(bodyCapFor('POST', '/v1/grandprix/jobs/0123456789abcdef/mail')).toBe(GP_MAIL_BODY_MAX);
     // "This wasn't me" (gpnotme.js): an id, a token and a key.
     expect(bodyCapFor('POST', '/v1/grandprix/not-me')).toBe(GP_NOT_ME_BODY_MAX);
-    expect(BODY_CAPS.length).toBe(17);
+    expect(BODY_CAPS.length).toBe(16);
   });
 
   it('lets a video clip part (960 KiB) through to the object', async () => {

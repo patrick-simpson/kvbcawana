@@ -257,9 +257,8 @@ If the token stops working (you removed the app at myaccount.google.com → Secu
 Third-party access, or it went unused for 6 months), the job's log says so and the card
 shows "Drive failed": run step 6 again and replace `GOOGLE_REFRESH_TOKEN`. Without the
 three secrets the job prints and skips Drive and the spreadsheet with one line in its
-log. The print uses the handbook's Gmail secrets. Racers picked from the family on file
-have their sheets emailed by the Worker (the club email's Microsoft app) to the
-family's address on file only.
+log. The print uses the handbook's Gmail secrets. No family is emailed a race sheet: the
+leaders hand them out (owner 2026-12-27).
 
 ## Club email (`src/clubmail.js`, `src/routes.md` 10.19)
 

@@ -1,7 +1,6 @@
 // The whole job against a stand-in Worker, a stand-in Gmail and a stand-in Google: the stack
-// printed once with the family-on-file sheets added, the Drive copies and rows, the family email
-// asked of the Worker (which alone knows the address), the paths without secrets, and a log that
-// never names anyone. Plus: the browser and Node draw the very same bytes.
+// printed once with the family-on-file sheets added, the Drive copies and rows, nothing mailed to
+// the family, the paths without secrets, and a log that never names anyone. Plus: the browser and Node draw the very same bytes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -41,7 +40,6 @@ function stand({ job }) {
     const u = String(url);
     calls.push({ url: u, method: init.method || 'GET', auth: init.headers?.Authorization, body: init.body ? JSON.parse(init.body) : null });
     if (u.endsWith(`/api/v1/grandprix/jobs/${JOB}`)) return Response.json(job);
-    if (u.endsWith('/mail')) return Response.json({ mailed: 'sent', to: ['mad···@gmail.com'] });
     if (u.endsWith('/done')) return Response.json({ ok: true });
     throw new Error(`unexpected ${u}`);
   };
@@ -73,13 +71,13 @@ async function quiet(fn) {
 
 const ENV = { GP_JOB: '', SITE_ORIGIN: 'https://awana.example', PRINT_FETCH_TOKEN: 'machine', GMAIL_USER: 'owner@gmail.com', GMAIL_APP_PASSWORD: 'app pass', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'cs', GOOGLE_REFRESH_TOKEN: 'rt' };
 
-test('a new sign-up: one stack printed (cover, the typed racer, the family racer), Drive, rows, the family email through the Worker', async () => {
+test('a new sign-up: one stack printed (cover, the typed racer, the family racer), Drive, rows, and no email to the family', async () => {
   const { body, key } = await printJob();
   const w = stand({ job: body });
   const google = fakeGoogle();
   const mails = [];
   const { out, lines } = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}` }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
-  assert.deepEqual(out, { print: 'sent', drive: 'saved', sheet: 'saved', mail: 'sent' });
+  assert.deepEqual(out, { print: 'sent', drive: 'saved', sheet: 'saved' });
   assert.equal(mails.length, 1);
   assert.equal(mails[0].to, 'kvbcdownstairs@print.epsonconnect.com');
   const attached = /filename="([^"]+)"/.exec(mails[0].message)[1];
@@ -91,11 +89,8 @@ test('a new sign-up: one stack printed (cover, the typed racer, the family racer
   assert.equal(google.writes[0].range, 'Racers!A1:J1');
   assert.ok(google.batches.some((r) => r.updateDimensionProperties));
   assert.deepEqual(google.appends.map((r) => [r[0], r[1], r[7], r[8], r[9]]), [[12, 'Zebulon', 'Signed up', 'typed@example.org, madqf@gmail.com', ID], [50, 'Oliver', 'Signed up', 'typed@example.org, madqf@gmail.com', ID]]);
-  // The family email: the Worker is asked with the key and the PDFs, never an address.
-  const mail = w.calls.find((c) => c.url.endsWith('/mail'));
-  assert.deepEqual(Object.keys(mail.body).sort(), ['files', 'key']);
-  assert.equal(mail.body.files.length, 1);
-  assert.equal(mail.auth, 'Bearer machine');
+  // The leaders hand each family its sheets (owner 2026-12-27): the job asks for no other email.
+  assert.deepEqual(w.calls.map((c) => c.url.replace(/^.*\/jobs\//, '')), [JOB, `${JOB}/done`]);
   const done = w.calls.find((c) => c.url.endsWith('/done'));
   assert.deepEqual(done.body, out);
   // The log names no one and never shows the key.
@@ -108,21 +103,19 @@ test('no secrets: the print skipped without Gmail, Drive and the sheet skipped w
   const { body, key } = await printJob({ family: false });
   const w = stand({ job: body });
   const { out, lines } = await quiet(() => run({ GP_JOB: `${JOB}.${key}`, SITE_ORIGIN: 'https://awana.example', PRINT_FETCH_TOKEN: 'machine' }, { get: w.get, now: () => NOW }));
-  assert.deepEqual(out, { print: 'skipped', drive: 'none', sheet: 'none', mail: 'none' });
+  assert.deepEqual(out, { print: 'skipped', drive: 'none', sheet: 'none' });
   assert.match(lines.join('\n'), /Drive and spreadsheet: skipped \(the Google secrets are not set\)/);
   assert.ok(w.calls.some((c) => c.url.endsWith('/done')));
 });
 
-test('a dry run: the stack to GMAIL_USER, nothing to Drive, the sheet or the family', async () => {
+test('a dry run: the stack to GMAIL_USER, nothing to Drive or the sheet', async () => {
   const { body, key } = await printJob();
   const w = stand({ job: body });
   const google = fakeGoogle();
   const mails = [];
-  const { out } = await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}`, DRY_RUN: 'true' }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
+  await quiet(() => run({ ...ENV, GP_JOB: `${JOB}.${key}`, DRY_RUN: 'true' }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google.client, now: () => NOW }));
   assert.equal(mails[0].to, 'owner@gmail.com');
-  assert.equal(out.mail, 'none');
   assert.equal(google.saved.length + google.appends.length, 0);
-  assert.ok(!w.calls.some((c) => c.url.endsWith('/mail')));
 });
 
 test('a stack over 41 pages (the cover and 40 racers) is never printed, and the failure is reported', async () => {
@@ -230,7 +223,7 @@ test('a purge job: no key, no print; the season\'s Drive copies trashed as the o
   const w = stand({ job });
   const mails = [];
   const { out, lines } = await quiet(() => run({ ...ENV, GP_JOB: JOB }, { get: w.get, send: async (m) => { mails.push(m); }, google: async () => google, now: () => NOW }));
-  assert.deepEqual(out, { print: 'none', drive: 'deleted', sheet: 'none', mail: 'none' });
+  assert.deepEqual(out, { print: 'none', drive: 'deleted', sheet: 'none' });
   assert.deepEqual(trashed, ['p1', 'p2', 'fo', 'sh']);
   assert.equal(mails.length, 0);
   assert.equal(w.calls.find((c) => c.url.endsWith('/done')).body.drive, 'deleted');

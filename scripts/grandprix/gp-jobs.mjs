@@ -5,8 +5,7 @@
 //   print   the parent's stack (a cover and the race sheets, made in their browser) plus the
 //           sheets of racers picked from the family on file (the Worker's sealed part), ONE PDF,
 //           mailed to the downstairs Epson (never retried); each racer's sheet saved to Drive; one
-//           row per racer in the leaders' spreadsheet; the family-on-file racers' sheets mailed
-//           by the Worker to the family's on-file address(es) only.
+//           row per racer in the leaders' spreadsheet. The family is mailed none (owner 2026-12-27).
 //   update  the rows follow a change ("Changed"; a removed racer "Removed", struck through), and a
 //           new PDF when a racer's league, number or name changed. No print.
 //   cancel  the rows marked "Cancelled", struck through. Never deleted. No print, except a
@@ -22,7 +21,7 @@
 // THE LOG: counts and statuses only, never a name, an email or the key (masked by the workflow).
 //
 // Env: GP_JOB, SITE_ORIGIN, PRINT_FETCH_TOKEN, DRY_RUN ('true': the stack mailed to GMAIL_USER,
-// and no Drive, spreadsheet or family email), GMAIL_USER, GMAIL_APP_PASSWORD, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN.
+// and no Drive or spreadsheet), GMAIL_USER, GMAIL_APP_PASSWORD, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -178,7 +177,7 @@ export async function run(env, deps = {}) {
   if (res.status === 404) throw new Fatal('The job is gone (it ran already, or waited over an hour).');
   if (res.status !== 200 || !res.body) throw new Fatal(`Could not read the job (HTTP ${res.status}).`);
   const job = res.body;
-  const out = { print: 'none', drive: 'none', sheet: 'none', mail: 'none' };
+  const out = { print: 'none', drive: 'none', sheet: 'none' };
   const dry = env.DRY_RUN === 'true';
   try {
     if (job.kind === 'purge') {
@@ -192,16 +191,11 @@ export async function run(env, deps = {}) {
     log(`Job: ${job.kind}${fam ? `, ${fam.racers.length} racer(s) from the family on file` : ''}.`);
 
     // The print.
-    let famFiles = [];
     if (job.kind === 'print' || job.kind === 'leader') {
       if (!mine?.pdf) throw new Fatal('The job has no PDF.');
       const { PDFDocument } = kit.PDFLib;
       const doc = await PDFDocument.load(Buffer.from(mine.pdf, 'base64'));
-      if (fam?.racers?.length) {
-        famFiles = [];
-        for (const r of fam.racers) famFiles.push(await leaderSheets({ ...kit, season: job.season, racers: [r], now }));
-        for (const f of famFiles) await appendPages(kit.PDFLib, doc, f);
-      }
+      for (const r of fam?.racers || []) await appendPages(kit.PDFLib, doc, await leaderSheets({ ...kit, season: job.season, racers: [r], now }));
       const pages = doc.getPageCount();
       const max = job.kind === 'leader' ? GP_LEADER_PAGES_MAX : GP_STACK_PAGES_MAX;
       if (pages < 2 || pages > max) throw new Fatal(`The stack has ${pages} pages; at most ${max} print.`);
@@ -240,15 +234,6 @@ export async function run(env, deps = {}) {
       }
     }
 
-    // The family-on-file racers' sheets, mailed by the Worker to the on-file address(es) only.
-    if (fam?.racers?.length && famFiles.length === fam.racers.length) {
-      if (dry) log('Family email: skipped (dry run).');
-      else {
-        const m = await w('POST', `/${id}/mail`, { key, files: famFiles.map((f) => Buffer.from(f).toString('base64')) });
-        out.mail = m.body?.mailed === 'sent' ? 'sent' : m.body?.mailed === 'off' || m.body?.mailed === 'none' ? 'skipped' : 'failed';
-        log(`Family email: ${out.mail}.`);
-      }
-    }
     return out;
   } catch (e) {
     if ((job.kind === 'print' || job.kind === 'leader' || (job.kind === 'cancel' && job.notMe)) && out.print === 'none') out.print = 'failed';

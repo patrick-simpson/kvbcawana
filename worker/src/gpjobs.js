@@ -10,10 +10,10 @@
 // Brothers, sisters and parents picked from the family on file (gplookup.js) are only masks in the
 // parent's browser. At "send" the household token from the lookup lets this Worker read their full
 // names and the family's on-file email(s); it seals them WITH THE JOB'S KEY into the same job
-// (`extra`), so the print job adds their sheets to the stack, saves them, and asks this Worker to
-// mail them ONLY to those on-file addresses (`/mail`, Microsoft Graph through clubmail.js): the
-// addresses never leave this Worker, and the print job cannot choose them. The key is used in
-// memory and never stored; `extra` is deleted with the job.
+// (`extra`), so the print job adds their sheets to the stack, saves them, and writes the address in
+// the leaders' spreadsheet. The key is used in memory and never stored; `extra` is deleted with
+// the job. No family is mailed a race sheet (owner 2026-12-27: the leaders print them all and hand
+// each family theirs; the "Race sheets for the rest of your family" email went with it).
 //
 // A change sends a small "update" job (the names again, no PDF, no print); a cancel sends a
 // "cancel" job from here (the car numbers and the sign-up id only). Leaders may print chosen
@@ -24,17 +24,15 @@
 // Without PRINT_DISPATCH_TOKEN every route answers 503 `not-configured` and the sign-up is untouched.
 //
 // Storage (no name, no address, no key, ever in plain):
-//   gpjobs:state      {printed: {signup: at}, status: {signup: {print, drive, sheet, mail, at}},
+//   gpjobs:state      {printed: {signup: at}, status: {signup: {print, drive, sheet, at}},
 //                      updates: {signup: [times]}, day, prints, leader, leaderLast}
-//   gpjob:j:<id>      {id, upload, kind, signup, parts, chars, next, pages, at, sent?, entry, extra?, mailed?}
+//   gpjob:j:<id>      {id, upload, kind, signup, parts, chars, next, pages, at, sent?, entry, extra?}
 //   gpjob:p:<id>:<n>  one piece of the browser's ciphertext (base64)
 
 import { fail, json } from './http.js';
 import { netOf } from './netof.js';
 import { randomBytes, safeEqual, toBase64Url } from './crypto.js';
-import { GP_PAGE, isSignupId, purgeAt } from '../../shared/grandPrix.js';
-import { maskEmail } from '../../shared/gpHousehold.js';
-import { sheetFileName, sheetLeagueWords } from '../../shared/raceSheet.js';
+import { isSignupId, purgeAt } from '../../shared/grandPrix.js';
 import { GP_LEADER_PAGES_MAX, GP_STACK_PAGES_MAX } from '../../shared/gpStack.js';
 
 export const GP_JOBS_WORKFLOW = 'grandprix-jobs.yml';
@@ -64,11 +62,6 @@ export const GP_PURGE_TRIES = 3;
 export const GP_PURGE_RETRY_MS = 15 * 60 * 1000;
 export const GP_PURGES_PER_DAY = 4;
 export const GP_JOBS_OPEN_MAX = 20;
-/** The family's email: at most this many bytes of PDFs (Graph takes 4 MB in one sendMail). */
-export const GP_MAIL_MAX_BYTES = 3 * 1024 * 1024;
-/** The /mail route's body cap (index.js BODY_CAPS): the PDFs as base64 plus a little. */
-export const GP_MAIL_BODY_MAX = Math.ceil(GP_MAIL_MAX_BYTES / 3) * 4 + 8 * 1024;
-export const GP_MAIL_SUBJECT = 'Race sheets for the rest of your family';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ID_RE = /^[a-f0-9]{16}$/;
@@ -118,31 +111,18 @@ export function splitName(n) {
   return { first: words.slice(0, -1).join(' '), last: words[words.length - 1] };
 }
 
-/** The family's email (HTML), listing the racers and car numbers. @param {any} season @param {any[]} racers */
-export function familyMail(season, racers) {
-  const esc = (/** @type {string} */ s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const items = racers.map((r) => `<li>${esc(`${r.first} ${r.last}`.trim())}: ${typeof r.car === 'number' ? `car #${r.car}` : 'car number given at check-in'} (${esc(sheetLeagueWords(season, r.league, r.pays))})</li>`).join('');
-  return `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:16px;color:#1e1e22">
-<p>Here are the race sheets for the rest of your family, signed up for the ${esc(season.season)} Awana Grand Prix:</p>
-<ul>${items}</ul>
-<p>Each sheet has the rules and the dates. Questions? Ask Brian Swift or Patrick Simpson.</p>
-<p><a href="${GP_PAGE}">${GP_PAGE}</a></p>
-</body></html>`;
-}
-
 export class GpJobs {
   /**
-   * @param {{ storage: any, now: () => number, prints: () => any, grandPrix: () => any, lookup: () => any, mail: () => any, log?: (line: string) => void }} deps
+   * @param {{ storage: any, now: () => number, prints: () => any, grandPrix: () => any, lookup: () => any, log?: (line: string) => void }} deps
    *   prints: prints.js (configured, dispatch, machineOk); grandPrix: grandprix.js (byToken, season);
-   *   lookup: gplookup.js (unwrapHousehold); mail: clubmail.js (configured, from, graph)
+   *   lookup: gplookup.js (unwrapHousehold)
    */
-  constructor({ storage, now, prints, grandPrix, lookup, mail, log }) {
+  constructor({ storage, now, prints, grandPrix, lookup, log }) {
     this.storage = storage;
     this.now = now;
     this.prints = prints;
     this.grandPrix = grandPrix;
     this.lookup = lookup;
-    this.mail = mail;
     this.log = log || (() => {});
     /** @type {Map<string, number[]>} prints per network (memory) */
     this.perNet = new Map();
@@ -415,47 +395,7 @@ export class GpJobs {
     return json({ kind: job.kind, signup: job.signup, pages: job.pages, season, entry: job.entry || null, ct: ct || null, extra: job.extra || null, ...(job.notMe ? { notMe: true } : {}) });
   }
 
-  /**
-   * POST /v1/grandprix/jobs/:id/mail {key, files}: the family-on-file racers' sheets, mailed ONLY
-   * to the on-file address(es) sealed in the job (never an address from the request). Once.
-   * @param {string} id @param {any} b
-   */
-  async mailFamily(id, b) {
-    const job = await this.job(id);
-    if (!job || !job.extra) return fail('There is no family email in that job.', 404, { reason: 'no-job' });
-    if (job.mailed) return fail('That email was sent already.', 409, { reason: 'mailed' });
-    const key = String(b?.key || '');
-    const fam = KEY_RE.test(key) ? await openWithKey(key, job.extra) : null;
-    if (!fam || !Array.isArray(fam.racers) || !Array.isArray(fam.emails)) return fail('That key does not open the job.', 400, { reason: 'bad-key' });
-    const files = Array.isArray(b?.files) ? b.files : [];
-    if (files.length !== fam.racers.length || !files.every((/** @type {any} */ f) => typeof f === 'string' && B64_RE.test(f))) return fail('Send one PDF per racer.', 400, { reason: 'files' });
-    const bytes = files.map((/** @type {string} */ f) => unb64(f));
-    if (bytes.reduce((s, x) => s + x.length, 0) > GP_MAIL_MAX_BYTES || !bytes.every((x) => String.fromCharCode(...x.subarray(0, 5)) === '%PDF-')) {
-      return fail('Those are not race sheets.', 400, { reason: 'files' });
-    }
-    const to = fam.emails.filter((/** @type {string} */ e) => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e));
-    const cm = this.mail();
-    if (!to.length) return json({ mailed: 'none' });
-    if (!cm || !cm.configured()) return json({ mailed: 'off' });
-    // Marked before Microsoft is asked: never mailed twice.
-    await this.storage.put(jobKey(job.id), { ...job, mailed: this.now() });
-    const { season } = await this.grandPrix().season();
-    const res = await cm.graph('POST', `/users/${encodeURIComponent(cm.from())}/sendMail`, {
-      saveToSentItems: false,   // children's names and sheets are not left in the shared mailbox
-      message: {
-        subject: GP_MAIL_SUBJECT,
-        body: { contentType: 'html', content: familyMail(season, fam.racers) },
-        toRecipients: to.map((/** @type {string} */ address) => ({ emailAddress: { address } })),
-        attachments: fam.racers.map((/** @type {any} */ r, /** @type {number} */ i) => ({
-          '@odata.type': '#microsoft.graph.fileAttachment', name: sheetFileName(r), contentType: 'application/pdf', contentBytes: files[i],
-        })),
-      },
-    });
-    if (!res.ok) { this.log(`[gpjobs] the family's race sheets were not mailed (${res.status})`); return json({ mailed: 'failed' }); }
-    return json({ mailed: 'sent', to: to.map(maskEmail) });
-  }
-
-  /** POST /v1/grandprix/jobs/:id/done {print, drive, sheet, mail}: the outcome; the job is deleted. @param {string} id @param {any} b */
+  /** POST /v1/grandprix/jobs/:id/done {print, drive, sheet}: the outcome; the job is deleted. @param {string} id @param {any} b */
   async done(id, b) {
     const job = await this.storage.get(jobKey(id));
     if (!job) return json({ ok: true });
@@ -475,7 +415,7 @@ export class GpJobs {
       const next = { ...was, at: t };
       if (job.kind === 'print') next.print = pick(b?.print) || 'failed';
       if (job.kind === 'cancel' && job.notMe) next.cancelSheet = pick(b?.print) || 'failed';   // the CANCEL CAR sheet (gpnotme.js)
-      for (const k of ['drive', 'sheet', 'mail']) { const v = pick(b?.[k]); if (v && v !== 'none') next[k] = v; }
+      for (const k of ['drive', 'sheet']) { const v = pick(b?.[k]); if (v && v !== 'none') next[k] = v; }
       st.status[job.signup] = next;
     }
     await this.saveState(st);
@@ -568,6 +508,5 @@ export function mountGpJobs(registry, core) {
   registry.add('PUT', '/v1/grandprix/jobs/:id/:n', 'public', ready(async ({ params, body }) => g().part(params.id, params.n, await body())));
   registry.add('POST', '/v1/grandprix/jobs/:id/send', 'public', async ({ params, body }) => g().send(params.id, await body()));
   registry.add('GET', '/v1/grandprix/jobs/:id', 'public', machine(async ({ params }) => g().fetchJob(params.id)));
-  registry.add('POST', '/v1/grandprix/jobs/:id/mail', 'public', machine(async ({ params, body }) => g().mailFamily(params.id, await body(GP_MAIL_BODY_MAX))));
   registry.add('POST', '/v1/grandprix/jobs/:id/done', 'public', machine(async ({ params, body }) => g().done(params.id, await body())));
 }

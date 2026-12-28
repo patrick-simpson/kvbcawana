@@ -2663,10 +2663,9 @@ of its own and cannot put files in a personal Gmail Drive.
 - Racers picked from the family on file (masks in the browser): `send` takes the lookup's `household` token and `sibs: [{pick,
   i}]`; the Worker opens the household (gplookup.js `unwrapHousehold`; same season, not expired, each pick in it, `i` one of THIS
   sign-up's cars) and seals `{racers: [{i, first, last, league, pays, car}], emails}` (the on-file addresses) WITH THE JOB'S KEY as
-  the job's `extra`, deleted with the job. The job adds their sheets to the stack, saves them, and posts them to `/mail`; the
-  Worker mails them (Microsoft Graph, clubmail.js; subject "Race sheets for the rest of your family", the racers and car numbers
-  listed, `saveToSentItems: false`) ONLY to the on-file addresses in `extra`: an address in the request is ignored. Once (marked
-  before Graph). Chosen over Graph secrets in GitHub: the addresses never leave the Worker, the mail app's secret stays in one place.
+  the job's `extra`, deleted with the job. The job adds their sheets to the stack and saves them, and writes the address in the
+  spreadsheet. No family is mailed a race sheet (owner 2026-12-27: the leaders print them and hand them out); the old
+  `POST /v1/grandprix/jobs/:id/mail` is gone, and a job queued before that hears 404, logs one line and still prints.
 - A change: `gpUpdateJob` (no PDF, no print): `{racers: [{i, prev, first, last} | {i, prev, sib: true}], email}`; the rows go to
   "Changed" (a racer whose league, name or number changed gets a new PDF), a racer gone "Removed", struck through. A cancel: the
   cancel route's one-line hook (`grandprix.js` `jobs.cancelled`) sends a job with the car numbers only; the rows go "Cancelled",
@@ -2678,7 +2677,7 @@ of its own and cannot put files in a personal Gmail Drive.
   `GP_JOB_TTL_MS` 1 h; at most `GP_JOBS_OPEN_MAX` 20 at once. Without `PRINT_DISPATCH_TOKEN`: 503 `not-configured`, the browser
   says nothing, the sign-up is untouched. Without the owner's Google secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) the job skips Drive and the sheet (one line);
   without the Gmail secrets it skips the print.
-- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, mail, at}}, updates, day, prints, leader,
+- Storage: `gpjobs:state` `{printed, status: {signup: {print, drive, sheet, at}}, updates, day, prints, leader,
   leaderLast}`, `gpjob:j:<id>`, `gpjob:p:<id>:<n>`: no name, no address, no key in plain. Logs: statuses and counts only.
 
 | Route | Auth | Body | Answer |
@@ -2687,10 +2686,9 @@ of its own and cannot put files in a personal Gmail Drive.
 | `POST /v1/grandprix/jobs/leader` | session | `{kind: 'leader', chars, pages}` | as above |
 | `PUT /v1/grandprix/jobs/:id/:n` | public (the upload's secret) | `{upload, d}` | `{next}` |
 | `POST /v1/grandprix/jobs/:id/send` | public (the upload's secret) | `{upload, key, household?, sibs?}` | `{ok, family: 'added'\|'none'}`; 502 dispatch |
-| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, mail, at}}, leader, today, limits}`: no names |
+| `GET /v1/grandprix/jobs/status` | session | | `{ready, signups: {id: {print, drive, sheet, at}}, leader, today, limits}`: no names |
 | `GET /v1/grandprix/jobs/:id` | machine (`PRINT_FETCH_TOKEN`/`HANDBOOK_TOKEN`) | | `{kind, signup, pages, season, entry: {at, build, cars}, ct, extra}` |
-| `POST /v1/grandprix/jobs/:id/mail` | machine | `{key, files: [base64 PDF]}` (cap `GP_MAIL_BODY_MAX`) | `{mailed: 'sent'\|'off'\|'none'\|'failed'}`; 409 `mailed` |
-| `POST /v1/grandprix/jobs/:id/done` | machine | `{print, drive, sheet, mail}` | `{ok}`; the job is deleted |
+| `POST /v1/grandprix/jobs/:id/done` | machine | `{print, drive, sheet}` | `{ok}`; the job is deleted |
 
 Tests `worker/test/gpjobs.test.js`, `scripts/grandprix/test/` (ci job `grandprix-jobs`: the stack, the rows, the JWT, a stand-in
 Worker/Gmail/Google, the browser's and Node's bytes equal), `lobby/src/lib/grandPrixPrints.test.js`.

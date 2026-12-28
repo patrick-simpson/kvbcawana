@@ -499,7 +499,7 @@ export class SyncCore {
     this.gpLookup.onSignup = (s) => this.gpEmails.note(s);
     mountGpEmails(this.registry, this);   // /v1/grandprix/new-emails, /new-emails/:id/add|done|dismiss
     // The Grand Prix print and sheet jobs (gpjobs.js, routes.md 10.33): the copier stack, Drive and the spreadsheet.
-    this.gpJobs = new GpJobs({ storage: this.storage, now: this.now, prints: () => this.prints, grandPrix: () => this.grandPrix, lookup: () => this.gpLookup, mail: () => this.clubMail, log: (line) => console.warn(line) });
+    this.gpJobs = new GpJobs({ storage: this.storage, now: this.now, prints: () => this.prints, grandPrix: () => this.grandPrix, lookup: () => this.gpLookup, log: (line) => console.warn(line) });
     this.grandPrix.jobs = this.gpJobs;
     mountGpJobs(this.registry, this);   // /v1/grandprix/jobs/*
     // The build-day reminder (gpreminder.js, routes.md 10.32): addresses sealed until it goes, from the alarm.

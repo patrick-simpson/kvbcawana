@@ -14,7 +14,6 @@ import { PHOTO_BODY_MAX } from './wording.js';
 import { GP_BODY_MAX, GP_SHEETS_BODY_MAX } from './grandprix.js';
 import { GP_NOT_ME_BODY_MAX } from './gpnotme.js';
 import { GP_LOOKUP_BODY_MAX } from './gplookup.js';
-import { GP_MAIL_BODY_MAX } from './gpjobs.js';
 
 /** A live socket opened by a registered screen carries this tag (screens.js). */
 const SCREEN_TAG = 'screen:';
@@ -68,11 +67,10 @@ export const BODY_CAPS = [
   { method: 'POST', path: /^\/v1\/grandprix\/lookup$/, max: GP_LOOKUP_BODY_MAX },
   // "This wasn't me" (gpnotme.js): an id, a token and a key.
   { method: 'POST', path: /^\/v1\/grandprix\/not-me$/, max: GP_NOT_ME_BODY_MAX },
-  // The confirmation with the race sheets the page made (grandprix.js GP_SHEETS_BODY_MAX).
+  // The confirmation: a page opened before 2026-12-27 still sends race sheets with it, which are
+  // ignored (grandprix.js GP_SHEETS_BODY_MAX).
   { method: 'POST', path: /^\/v1\/grandprix\/lookup\/confirm$/, max: GP_SHEETS_BODY_MAX },
   { method: 'POST', path: /^\/v1\/grandprix\/signups\/[^/]+\/mail$/, max: GP_SHEETS_BODY_MAX },
-  // The Grand Prix print job's family email (gpjobs.js): the race sheets as base64 (machine token).
-  { method: 'POST', path: /^\/v1\/grandprix\/jobs\/[a-f0-9]{16}\/mail$/, max: GP_MAIL_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/rows$/, max: ROWS_BODY_MAX },
   { method: 'POST', path: /^\/v1\/history\/import$/, max: IMPORT_BODY_MAX },
   { method: 'POST', path: /^\/v1\/cast\/desk\/slides$/, max: SLIDES_BODY_MAX },
