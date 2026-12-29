@@ -1,15 +1,8 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-22T14:57:31.732Z",
+  "generatedAt": "2026-12-29T15:44:31.154Z",
   "sourceUrl": "https://kvbchurch.twotimtwo.com/calendar/index",
   "events": [
-    {
-      "date": "2026-12-23",
-      "kind": "club",
-      "title": "No Awana this week",
-      "isCancelled": true,
-      "isSpecial": false
-    },
     {
       "date": "2026-12-30",
       "kind": "club",
@@ -81,16 +74,16 @@
       "isSpecial": true
     },
     {
-      "date": "2027-03-03",
-      "kind": "club",
-      "title": "Awana meeting",
+      "date": "2027-02-27",
+      "kind": "note",
+      "title": "Build day",
       "isCancelled": false,
       "isSpecial": false
     },
     {
-      "date": "2027-03-06",
-      "kind": "note",
-      "title": "Build Day",
+      "date": "2027-03-03",
+      "kind": "club",
+      "title": "Awana meeting",
       "isCancelled": false,
       "isSpecial": false
     },
