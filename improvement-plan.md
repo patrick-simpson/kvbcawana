@@ -7,9 +7,9 @@ its record. It lives on `main`; the next review reads its starting point from he
 
 ## State
 
-- Last review date: 2026-12-23
-- Last reviewed commit: 865129f
-- Reviews done: 6
+- Last review date: 2026-12-30
+- Last reviewed commit: ff08c8a
+- Reviews done: 7
 
 ## Instructions for the reviewer
 
@@ -103,6 +103,111 @@ history keeps them).
 
 ## Open findings
 
+### IP-20261230-01: Reprinting a name tag can leave off the child's allergy sign
+- Severity: High
+- Where: printer/print-server/server/reprint.js:187; the same slip in server/tonight-count.js:129 (older than this week)
+- What: The first print finds the child on the roster by clubber id. A reprint looks by first and last name only, though the history row holds the id. A child with a two-word first name is kept in the history split differently from the roster, so the reprint finds nobody and prints no allergy sign, with no message. Tried with the real functions and a made-up "Mary Ann" with a peanut allergy: found by id with NUTS, not found by name. For two children with the same name, the reprint uses the first one's allergies and photo answer.
+- Why it matters: A reprinted tag looks like the first one but the warning is gone, on a club night. 13.0.0's help sends volunteers to "Reprint a name tag" more often. The leaders' allergy list can miss the same child.
+- Suggested fix: Pass `entry.clubberId` as the third argument at reprint.js:187 and `e.clubberId` at tonight-count.js:129. Add a test that prints and reprints a two-word first name with an allergy. Needs a release.
+- Status: Open
+
+### IP-20261230-02: A misspelled EpiPen in Notes gives no allergy sign
+- Severity: Medium
+- Where: printer/print-server/server/allergies.js:325
+- What: Written in the Notes column with no allergen named, "epipin", "carries epipin", "eppi pen" and "epinepherine" print nothing. "epipen" and "epi pin" print ALLERGY. "No nutts" and "tree nits" print nothing either. The Allergies column still prints a sign for all of them.
+- Why it matters: labels.md says an EpiPen with nothing named prints ALLERGY. A child who carries one could get a tag with no warning.
+- Suggested fix: Widen that one spelling pattern (epi or eppi or eppy, then pen or pin, and any word starting "epineph"), and add these notes to allergy-notes.cjs. Needs a release.
+- Status: Open
+
+### IP-20261230-03: Grand Prix: a family that said "This wasn't me" can still be emailed by the same stranger for up to 2 hours
+- Severity: Medium
+- Where: worker/src/gplookup.js `confirm` and `householdAllowedFor` (older than this week)
+- What: Only the lookup checks that a family is blocked. A stranger who looked the child up several times before the block holds several valid household tokens, and `confirm` accepts the next one with a new sign-up. `mailChanged` (new this week) then writes to the family again too.
+- Why it matters: The family asked for it to stop and gets "You're signed up" again, up to 3 confirmations a day plus change emails.
+- Suggested fix: In `confirm` (before anything is marked) and in `householdAllowedFor`, refuse when `familyState` of the household's picks is `blocked`. Add a test.
+- Status: Open
+
+### IP-20261230-04: Grand Prix: a sign-up whose first print job never starts is never in the spreadsheet or Drive, and nothing says so
+- Severity: Medium
+- Where: worker/src/gpjobs.js `start` (the `busy` answer) and `done` (leader branch); lobby/src/lib/grandPrixPrints.js:32 `driveWords`
+- What: Rows and Drive copies are written only by a family's own job. Past the day's print limit, or when the parent closes the page before the upload ends, there is none. A leader then prints the race sheet, the card says it printed, and an empty Drive state shows as nothing.
+- Why it matters: The leaders' spreadsheet can miss a racer on a busy sign-up day, with a card that looks fine.
+- Suggested fix: Past the limit, accept the first job with no paper in it, so the rows and copies are still written. At the least, show "Not saved to Drive" when a live sign-up has no Drive state.
+- Status: Open
+
+### IP-20261230-05: The shutdown switch in Screen settings can turn the computer off before its hours end
+- Severity: Medium
+- Where: printer/electron-app/src/display/display.js `applyPatch` (commit fb08e10 fixed the other two ways in)
+- What: Setup and new hours go through `offAfterHours`. Ticking the switch in the Screen settings window does not, so the stored 8:15 PM is used even when the hours run to 9:00 PM.
+- Why it matters: The TV, and the name tags on a computer that also prints, stop at 8:15 PM, 45 minutes early. A two-minute card does offer "Not tonight". Only computers with hours past 8:15 PM are touched.
+- Suggested fix: In `applyPatch`, when the switch is turned on and no time was sent, wrap the result in `offAfterHours`. Add that case to display-facts.test.cjs. Needs a release.
+- Status: Open
+
+### IP-20261230-06: On a phone, "This page is out of date" covers the check-in page's top bar
+- Severity: Medium
+- Where: printer/print-server/public/phone.html:197 `.reload-bar` (commit 007f334)
+- What: The notice is fixed 8 px from the top, above the top bar and the family page, almost as wide as a phone. It cannot be put away, and after 5 PM the page does not reload itself. Read from the styles, not tried on a phone.
+- Why it matters: After a deploy during club, a volunteer must reload in the middle of check-in to reach Check out or the + menu.
+- Suggested fix: Place it under the top bar, as `.toast` is, or give it a "Later" button.
+- Status: Open
+
+### IP-20261230-07: Grand Prix reminders can name a child who was swapped out
+- Severity: Medium
+- Where: worker/src/gpreminder.js:544 (`sameCars`)
+- What: The names kept for the family's reminders are dropped only when the car numbers change. A racer changed to another child in the same league keeps the number, so the old name stays.
+- Why it matters: The build-day and race-week emails tell the family the wrong child is signed up.
+- Suggested fix: Drop the kept names when a change says a racer was `renamed`, or a racer with no number was swapped. Add a test.
+- Status: Open
+
+### IP-20261230-08: Cast: a late "closing" mark ends the room for real 3 minutes later, with the TV still on
+- Severity: Low
+- Where: worker/src/cast.js:498 `close({soft})` and :509 (commit 7e6d567)
+- What: Only opening the page again clears the mark; the TV's own steady reading does not. A second tab of the TV page that is closed, or an old page's close that arrives after the new page opened, leaves it set. Joining is refused, then the talk and its files are cleared.
+- Suggested fix: When the TV reads the room more than about 10 seconds after the mark and still inside the 3 minutes, clear it. Add a test.
+- Status: Open
+
+### IP-20261230-09: Grand Prix: a cancel after six changes in a day never reaches the spreadsheet
+- Severity: Low
+- Where: worker/src/gpjobs.js:568 `cancelled`
+- What: The six-a-day limit for changes also stops the cancel job, and nothing tries later. The rows stay "Signed up", though the privacy page says the leaders' copy is marked cancelled.
+- Suggested fix: Leave cancels out of the limit: a sign-up can be cancelled only once.
+- Status: Open
+
+### IP-20261230-10: Grand Prix: an unfinished print job's sealed data can outlive the season purge
+- Severity: Low
+- Where: worker/src/gpjobs.js:301 `sweep` and :740 `purged`
+- What: `sweep` runs only when another job starts. An upload left halfway, with no job after it, keeps its sealed names and emails in storage after "Clear this season" or the 60-day purge.
+- Suggested fix: Call `sweep` from the cron, and delete every leftover job in `purged`.
+- Status: Open
+
+### IP-20261230-11: Check-in page: after a second deploy an out-of-date page never reloads by itself
+- Severity: Low
+- Where: printer/print-server/public/phone.html:3013
+- What: Once old, the page looks only for the first new build it heard of. When a later build replaces that one, it never matches, and while idle before 5 PM the page downloads /checkin/ every 20 seconds. No Worker requests; the Reload button works.
+- Suggested fix: When old, keep asking version.json every 3 minutes.
+- Status: Open
+
+### IP-20261230-12: A failed quiet retry of the print server can bring the big window over the check-in page
+- Severity: Low
+- Where: printer/electron-app/main.js:1142
+- What: The once-a-minute retry does not pass `stay: true`, as the other restarts do. If the start throws (rare; a busy port does not), the window opens and takes the keyboard from whoever is typing.
+- Suggested fix: `{ retry: true, stay: true }`, and one test case. Needs a release.
+- Status: Open
+
+### IP-20261230-13: The joyful moves: three places where the rules and the code disagree
+- Severity: Low
+- Where: lobby/src/lib/lobbyJoy.js:44; journey/src/schedule/35-joy.js:25; shared/joy.js:431 and :787
+- What: (a) lobby-scene.md says TONIGHT does not turn while a name is up; the code waits for the toss, then turns beside the name. (b) `?lowPower=1` on Journey stops its own moves but not those of the lobby in its frame; the classroom passes the flag on. (c) joy.md says screens use `asFramer` and `shove`; none does.
+- Suggested fix: (a) Correct the rule, since the code follows joy.md. (b) Set the flag on the frame when the page loads, or say so in journey.md. (c) Delete both with their tests and correct joy.md.
+- Status: Open
+
+### IP-20261230-14: Leftovers: unused code, wrong class times and stale comments
+- Severity: Low
+- Where: printer/print-server/server/printing.js:188-303 and tags.js:225; printer/electron-app/src/display/display.js:1738, src/station.js:16, src/power-hold.js, static/display/configure.html:156, src/display/settings.js:7; worker/src/sync.js:1505
+- What: Nothing prints through `printImages` any more, and it lacks the new check for an unclear print. `menuItems`, `stationSummary` and power-hold's `release` have no caller in the app. Screen settings says "Cubbies at 6:30, Sparks at 7:03"; the classroom starts them at 6:00 and 7:00. Comments still say hours from 5:00 PM (settings.js) and addresses gone at build day (sync.js).
+- Suggested fix: Delete the unused code with its tests, drop the clock times from that line, correct the comments.
+- Status: Open
+
 ### IP-20261223-16: Two places in the print server still count any text in the Inactive column as inactive
 - Severity: Low
 - Where: printer/print-server/server/eligibility.js:226 `twinDisambiguation`; printer/print-server/server/tags.js:86 `dropOffTagFor` (both older than this week; found while checking IP-20261223-04)
@@ -125,7 +230,7 @@ history keeps them).
 - What: These all use the gated client, so every try fails with `batch-only` while batch mode is on. The pages do not say the feature is off, and CLAUDE.md still describes them as working.
 - Why it matters: A leader taps Give or Add to TwoTimTwo and gets a failure with no reason.
 - Suggested fix: Owner's call per feature: say "off in batch mode" on the page (and hide the button), or route it through the batch. Update CLAUDE.md "Current state" and the website claims line.
-- Status: Open. Hand out shares is done (57fe9d4: the page says giving is off, Give is hidden, the Worker refuses at once). Still open: the store-night top-up, the Grand Prix household lookup, and the two CLAUDE.md and website lines.
+- Status: Open. Hand out shares is done (57fe9d4: the page says giving is off, Give is hidden, the Worker refuses at once). The CLAUDE.md and website lines are corrected (b65dc74). Still open: the store-night top-up and the Grand Prix household lookup.
 
 ### IP-20261111-08: The home page film is out of date and cannot be rebuilt as it stands
 - Severity: Medium
@@ -136,6 +241,20 @@ history keeps them).
 - Status: Open. The recipe is fixed (2082381). The film itself is still the old one until the owner runs `npm run reel` with his music file.
 
 ## Closed findings
+
+### IP-20261230-15: The docs said the upgrade test had never run
+- Severity: Low
+- Where: docs/rules/printer.md:32, .github/workflows/release-app.yml (comment)
+- What: It ran and passed in the 13.0.0 release (2026-12-27, evening). Both places tie dropping `continue-on-error` to its record.
+- Suggested fix: Say it has passed once.
+- Status: Fixed in 80f0cff
+
+### IP-20261230-16: Two rules files gave a screen's default hours as 5 to 8 PM
+- Severity: Low
+- Where: docs/rules/printer-app.md:8, docs/rules/sound-room.md:9
+- What: The code (`DEFAULT_HOURS`) has 4:00 to 8:00 PM.
+- Suggested fix: Correct both lines.
+- Status: Fixed in 48aa254
 
 ### IP-20261223-13: No test that the new 6:30 and 7:00 club sweep stays off in low power
 - Severity: Low
@@ -203,22 +322,6 @@ history keeps them).
 - Why it matters: A later session could take the old line as the rule and undo the owner's 2026-12-21 choice.
 - Suggested fix: Reword both to cover only the version pick.
 - Status: Fixed in 66bc69e
-
-### IP-20261216-01: A phone's "Send to a TV" changes the computer's screen for good, and can turn on its 8 pm shutdown
-- Severity: High
-- Where: printer/electron-app/main.js:1726 `onAction` -> src/display/display.js:751 `showScreen` -> `setScreen` -> src/display/settings.js:92 `settingsForScreen` (commits f2d6735, 2a1ce80; KVBC Awana 12.7.0, shipped in 12.8.0)
-- What: `show-screen` from a phone is handled exactly like choosing a screen by hand, so the screen's defaults are applied and saved. Sending "classroom" to the lobby PC saves it as the classroom screen with hours 4 to 8 pm and the Windows shutdown at 8 pm turned on; sending "lobby" back does not turn the shutdown off. Sending "lobby" to the classroom PC ends its classroom job (pen watch, SMART Ink clearing) until someone changes it back.
-- Why it matters: One tap by any passphrase holder, perhaps on the wrong row, quietly changes a church PC's job and can shut it down every night. On a club night the lobby TV could show the classroom page, or switch off at 8 pm. The changed hours are also pushed up to /settings.
-- Suggested fix: Show a screen sent from afar without its defaults (set `keepSettingsOnce` before `setScreen` in that path, as `castOff` does), or better, make it a temporary override the next scheduled choice clears. Add a `display.test.cjs` case. Needs a KVBC Awana release.
-- Status: Fixed in 6b62cd5
-
-### IP-20261216-02: Grand Prix: anyone who finds a family can tie their own email to that child, and the confirm does its work before its limits
-- Severity: High
-- Where: worker/src/gplookup.js:679-682 `confirm` (commits 3440813, 4e55ff5, 9cc90ce); worker/src/gpemails.js `note`
-- What: A household token comes from the public lookup (a child's first name and three letters of the last name). It is not tied to one sign-up, so anyone can make their own sign-up and call `/lookup/confirm` with it, again and again for two hours. Before any mail or limit check, each call marks the real family "signed up" (their fill-in is then hidden), keeps the family's on-file addresses for the stranger's sign-up reminders, and queues the caller's own typed email as a "new family email" for that child.
-- Why it matters: The leaders' card then offers "Add to TwoTimTwo" for the stranger's address with nothing to say it was never confirmed. If a leader adds it, that address is on the child's record and gets every club email for the club. The real family is also told it is "already signed up".
-- Suggested fix: Make a household token single-use (keep a hash of a used token until it expires) and run the three side effects only after the limit and mail checks pass. On the leaders' card, say plainly that the typed address was never confirmed by the family.
-- Status: Fixed in b8b6358
 
 ### IP-20261216-03: Grand Prix sibling suggestions are off about 6 days in every 14 in batch mode, and "Refresh the family list" does nothing
 - Severity: Medium
@@ -319,78 +422,6 @@ history keeps them).
 - Suggested fix: Say it came back in 12.10.0 and name `EXTENSION_ID` / `extensionRoute`.
 - Status: Fixed in 97e72b5
 
-### IP-20261209-01: A game bracket's win or undo can land on the next bracket
-- Severity: Medium
-- Where: worker/src/scoreboard.js:234 (`bracketWin`), :256 (`bracketUndo`); lobby/src/scoreboard/main.js:688 (`dropBracketTaps`) (commits 5a3282e, d352c4e, ae2704e)
-- What: A win or undo tap carries only the club, the match and the team, and the Worker applies it to whatever bracket is running for that club. Match ids are tree positions, so they repeat in every new bracket. The phone keeps the tap that is on its way when a new bracket starts (by design, ae2704e), and a lost answer keeps a tap first in line to be sent again.
-- Why it matters: A win whose answer was lost, or one sent while Start was waiting, can decide the same-named match of the NEW bracket in front of the room, even play the champion film. The leader can undo it, but on the wall.
-- Suggested fix: Send the bracket's `id` with every win and undo; the Worker refuses one whose id is not the running bracket's (409 `stale`, final, not retried). Add a Worker test.
-- Status: Fixed in ab80726.
-
-### IP-20261209-02: The invite's "Suggest a friendlier email" flattens the email and sends the invite link to the AI
-- Severity: Medium
-- Where: worker/src/wording.js:375 (`line(b.text, ...)`) and :141-144 (`pickSuggestions`); site/cast/desk/desk.js:1066-1072 (commits aad0388, 3ff3138)
-- What: The `invite` kind is a multi-line email, but the Worker squashes the text to one line before it asks the model and squashes every answer the same way. The body sent to the model also holds the whole `#invite=<token>` link.
-- Why it matters: Any wording the director picks becomes one paragraph with the link run into a sentence. And the invite token, which CLAUDE.md says is shown once and never logged, leaves the Worker in an AI prompt.
-- Suggested fix: On the page, swap the link for a placeholder such as `[LINK]` before sending and put it back after (`inviteKeepsLink` checks the placeholder). In the Worker, use `lines()` for the `invite` kind, on the way in and out.
-- Status: Fixed in fb1d758.
-
-### IP-20261209-03: The invite's PowerPoint route runs outside the invite's turn and can wipe a new upload from the record
-- Severity: Medium
-- Where: worker/src/castinvite.js:555-563 (route `POST /v1/cast/invite/convert`) and :368-377 (`charge`) (commits 3b256ed, fbff15d)
-- What: The route is not wrapped in `serial`, unlike the other invite writes. `charge` reads the invite record and writes it back whole after an await, so a file that finished in between is dropped from the record. If the invite is cancelled between the holder check and the read, `fresh` is null and `roomFor(null, ...)` throws, a 500 instead of the calm "cancelled" answer. The hourly count is checked and bumped across awaits too.
-- Why it matters: Narrow (a PowerPoint and another file finishing together), but the lost item's file is later swept as unowned while its plan entry stays, pointing at nothing on the presenter's night.
-- Suggested fix: Run the route body in `v().serial(...)`, answer a missing record with the usual gone answer, and let `charge` change only `sent` on the record it reads inside the turn. Add a test of a convert beside an upload finishing.
-- Status: Fixed in 44d26d0.
-
-### IP-20261209-04: The children's-name screen can use more CPU than the free plan gives one request
-- Severity: Medium
-- Where: worker/src/wording.js:310-330 (`NameScreen.mentions`), :253 (`fingerprint`) (commits aad0388, 5923cd0)
-- What: The screen runs a SHA-256 for each word's forms and for each pair of neighbouring words (up to four pairs). A proofread may be 8,000 characters (`PROOF_TEXT_MAX`), about 1,400 words, so several thousand digests. Measured in Node here: 6,000 such digests took about 110 ms of CPU.
-- Why it matters: The free plan allows 10 ms of CPU a request (the rule CLAUDE.md works to elsewhere). A long newsletter's "Check spelling and grammar" on the Print tool or a long club email can fail, and a Durable Object stopped for CPU drops every screen's live connection for a moment.
-- Suggested fix: Hash each distinct word and pair once (collect them in a Set first), and hash a pair only when its first word starts with a capital, as a first name must. Measure a 8,000-character text in the Worker's own test.
-- Status: Fixed in 180d576. Each distinct word and pair is hashed once; a pair only when its first word is a child's first name or one letter (not only capitalised words: the existing test that refuses "liam stone" in lowercase stays).
-
-### IP-20261209-05: The visual-baselines workflow pushes whatever branch it was started on onto main
-- Severity: Medium
-- Where: .github/workflows/lobby-update-snapshots.yml (commit job checkout, `uses: ./.github/actions/push-main`) (commit e21ea3f)
-- What: The workflow used to push back to the branch it ran on (`HEAD:${GITHUB_REF_NAME}`). It now uses the shared push-main action, which pushes `HEAD:main` and rebases onto main on a refusal, while the checkout is still the branch it was started from.
-- Why it matters: Started by hand from any other branch, it puts that branch's unreviewed commits on main, with no CI first. Hand-started only, so narrow.
-- Suggested fix: Add `if: github.ref == 'refs/heads/main'` to the jobs (or `ref: main` to both checkouts). The calendar and lesson bots could take the same guard.
-- Status: Fixed in 4c515e0.
-
-### IP-20261209-06: The Church events slide needs the calendar feed to show
-- Severity: Low
-- Where: lobby/src/lib/promos.js:254 (`buildPromoSlot`) (commit 6c3cf68)
-- What: `buildPromoSlot` returns null when the calendar feed is empty before it looks at the church events list, which comes from the Worker and needs no feed.
-- Why it matters: A screen with no calendar feed never shows the Church events slide, though CLAUDE.md says it shows while any event is ahead.
-- Suggested fix: Build the church events descriptor before the feed check, or skip the check when `churchEvents` is given (the check is for the counting posters).
-- Status: Fixed in 305023b.
-
-### IP-20261209-07: An invite's unfinished uploads do not count against its space
-- Severity: Low
-- Where: worker/src/castinvite.js:337-347 (`capsFor`) (commit 3b256ed)
-- What: The caps count finished items only. An upload that is started and never finished is limited only by 600 MB a day per invite, and the cron that removes quiet ones runs every 6 hours.
-- Why it matters: Across midnight one invite link could hold about 1.2 GB of parts, five links several GB, past the "under 2 GB" routes.md promises, in the same storage the check-in night uses.
-- Suggested fix: Count started-but-unfinished uploads in `capsFor`.
-- Status: Fixed in a9207bc.
-
-### IP-20261209-11: Five name tag pictures are drawn but never compared
-- Severity: Low
-- Where: printer/scripts/test-label-golden.cjs:519; printer/scripts/__label_baselines__/ (commit b30b64a)
-- What: The Backwards Night baselines (`backwards`, `leader-backwards`) were deleted and three `doodles-christmas*` cases were added with none. A missing baseline is written and the case passes, so on every fresh CI checkout these five are never compared.
-- Why it matters: A change in how a Backwards Night or Christmas tag is drawn would pass unnoticed. CLAUDE.md says so, but two comparisons that existed were lost.
-- Suggested fix: Make the five baselines on the Linux font stack CI uses, look at them, and commit them.
-- Status: Fixed in 94a76da.
-
-### IP-20261209-12: The vision model's one-time "agree" call is not charged to the AI budget
-- Severity: Low
-- Where: worker/src/wording.js:487-490 (commit aad0388)
-- What: The license call runs after every restart (`agreed` is memory only) and is never charged to `HELPER_NEURONS_PER_DAY`.
-- Why it matters: A few neurons each time, so only a bookkeeping gap against the free 10,000.
-- Suggested fix: Charge it like any call, or pass a small `max_tokens`.
-- Status: Fixed in 5c9734e.
-
 ### IP-20261223-08: A failed enrichment empties a child's allergies
 - Severity: Low
 - Where: printer/print-server/server/checkin-print.js:170-175 (older than this week)
@@ -451,3 +482,4 @@ history keeps them).
 - 2026-12-16: fifth review, by Opus with three Opus helpers and one Haiku helper for the checks. 81a8512..19da742, 150 commits (about 125 without the bots and the 2026-12-10 fixes already reviewed): Send to a TV and KVBC Awana 12.7.0 to 12.10.0 (printer repair, the extension back), no test prints, pickup switches, the Grand Prix sign-up (most of the week), the pause and batch mode. 17 findings: 2 High, 6 Medium, 9 Low. Fixed 1 (12: two stale CLAUDE.md lines about the extension). IP-20261111-08 still open. Batch mode's gate held everywhere the helpers looked; the Highs are a phone's Send to a TV saving the screen's defaults (01) and the Grand Prix household token (02). Checks on 19da742: mirrors pass, Worker 1246, lobby 3479, printer 52 suites (under the no-print guard), Journey 298, classroom 86, Grand Prix job 23 all pass; site 441 of 443 (castEditor drag/resize and the Invite a presenter desk test, the same Cast desk tests that failed under load in earlier reviews, here also alone).
 - 2026-12-16, afternoon: the owner said to fix them all except 09 (owner's call per feature), with the simple fix for 01 and a release. 14 findings fixed and 08's code part done, on main, one commit per finding (three Opus helpers in their own worktrees; four existing tests had their setup or source anchors adjusted to the new behaviour, each still checking what it was written for: two in gplookup.test.js, one in tv.test.js, two source pins in main-wiring.test.cjs). KVBC Awana 12.10.1 carries 01, 08 and 11. Checks on the combined result: mirrors pass, Worker 1269, lobby 3481, printer 52 suites + guard 40, Journey 298, classroom 86, Grand Prix job 23 all pass; site 442 of 445 (castEditor drag and resize and the Invite a presenter desk test: the same Cast desk tests that fail on main without these changes). Open: 09 (owner's call) and 08's laptop check; IP-20261111-08 (the film) still needs the owner's rebuild.
 - 2026-12-23: sixth review, by Opus with four Opus helpers (no Haiku: CI on main was already green and the main session ran the rest). ebd398e..865129f, 184 commits after 19da742 (about 160 without the bots and the 2026-12-16 fixes already reviewed): the CLAUDE.md split into docs/rules, batch mode's one-time look and the inactivate tool, check-in page polish (12.10.4), the new name tags and allergy reader (KVBC Awana 12.11.0), Cast, the store, Grand Prix, the gym wall's break weeks, Journey and classroom polish. 15 findings: 2 High, 4 Medium, 9 Low. Fixed 1 (15: a stale Cast doc line and comment). The Highs are the new allergy reader missing some real allergies in Notes (01) and the photo yes test reading "on file - declined" as yes (02); both are in the released 12.11.0. TwoTimTwo's gate held everywhere; no paid-plan risk. IP-20261216-09 partly done (Hand out shares). Checks: CI green on 865129f; mirrors pass; Worker 1293; Journey schedule build check passes; site 505 of 507 (the castEditor drag and stale-save tests, the same Cast editor tests that fail on main without the fix). Printer tests not run here (left to CI, green).
+- 2026-12-30: seventh review, by Opus with four Opus helpers (read only; the main session checked each finding and ran the checks). 865129f..ff08c8a, 437 commits (409 without merges, 4 of them bots; about 45 are the fixes of 2026-12-23): KVBC Awana 13.0.0 (one window, the small card, Cast on the TV, the way back), the Grand Prix sign-up (every racer's sheet, both parents' emails, build day February 27), the joyful moves on every screen, and the allergy, photo and log fixes. 16 findings: 1 High, 6 Medium, 9 Low. Fixed 2 (15, 16: stale lines in the rules), and the two doc lines of IP-20261216-09. The High is a reprint that can lose the allergy sign (01, older than this week). No name was found in a log, no new read of TwoTimTwo outside the batch, no paid-plan risk. IP-20261111-08, IP-20261216-08, the rest of IP-20261216-09 and IP-20261223-16 are still open. Checks: CI green on ff08c8a; mirrors pass; printer 55 of 55 suites here with the doc fixes in place. The other apps' suites were left to CI.
