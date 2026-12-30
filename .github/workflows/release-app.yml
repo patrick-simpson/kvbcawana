@@ -578,7 +578,7 @@ jobs:
   # The way every church computer reaches this version: the last good installer, then this one
   # over it, on a seeded print folder (.github/scripts/upgrade-test.ps1). Never prints. It runs
   # beside the smoke test and the release waits for it, but a failure here does NOT stop the release
-  # yet (continue-on-error): it has never run, and a runner problem must not hold back a club night.
+  # yet (continue-on-error): it has passed once (13.0.0, 2026-12-27), and a runner problem must not hold back a club night.
   # Read its red mark and its summary. When it has passed on a few releases, remove continue-on-error.
   upgrade-test:
     needs: [tag, build]
