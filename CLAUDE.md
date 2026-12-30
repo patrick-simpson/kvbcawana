@@ -101,7 +101,7 @@ Long-term plans are in `ROADMAP.md`. Why things are the way they are: each app's
 ## Current state
 
 - Live updates: every screen connects to the Worker's live channel. Names are sealed end to end. The old Pusher service is gone.
-- The check-in laptop's Chrome extension was retired in KVBC Awana 10.0.0 (2026-10-16) and is back, much smaller, in 12.10.0 (printer section "The check-in extension"). Check-in is awana.kvbchurch.org/checkin; the sync Worker is the one TwoTimTwo client (one read every 5 s, all reads combined) and every print station pulls sealed jobs from it. The laptop relay, the `/phone/*` paths and the old passphrase login are deleted. Read `ROADMAP.md#online-check-in` before touching check-in or the print path.
+- The check-in laptop's Chrome extension was retired in KVBC Awana 10.0.0 (2026-10-16) and is back, much smaller, in 12.10.0 (printer section "The check-in extension"). Check-in is awana.kvbchurch.org/checkin; the sync Worker is the one TwoTimTwo client (in batch mode only its Tuesday and Thursday batches read; see "TwoTimTwo: batch mode only" above) and every print station pulls sealed jobs from it. The laptop relay, the `/phone/*` paths and the old passphrase login are deleted. Read `ROADMAP.md#online-check-in` before touching check-in or the print path.
 - The one-app plan (`ROADMAP.md#kvbc-awana-one-app`) is released: KVBC Awana (printer 9.x) is the label printer and the sound room display, and the old sound room app (`lobby/desktop`) was retired on 2026-10-16.
 
 ## Keeping it simple and safe
